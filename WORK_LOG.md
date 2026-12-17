@@ -128,14 +128,14 @@
 | --- | --- |
 | 브랜치 | `main` |
 | 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
-| 변경 규모 | 22 files changed, +1123 / -22 |
+| 변경 규모 | 22 files changed, +1299 / -43 |
 | 커밋 | `290dae4`, `3e04892` |
 
 ### 요청
 - 1단계 열린 질문 Q1~Q9 추천안대로 확정하고 T1(env + `@jarvis/llm`) 진행.
 
 ### 처리 결과
-- `docs/stages/stage-1.md` 에 Q1~Q9 승인과 기본 모델 `claude-haiku-5-5` 를 기록해 먼저 커밋했다(`290dae4`, 1 file +3/-2 및 이전 미커밋 WORK_LOG 포함).
+- `docs/stages/stage-1.md` 에 Q1~Q9 승인과 기본 모델 `claude-haiku-5-5` 를 기록해 먼저 커밋했다(`290dae4`: architect 가 재작성한 stage-1 문서 전체와 이전 미커밋 WORK_LOG 포함, 그래서 변경 규모가 크다).
 - `packages/shared/src/env.schema.ts` 에 `LLM_PROVIDER`(필수)·`ANTHROPIC_API_KEY`(anthropic 일 때 필수)·`LLM_MODEL`·일일 한도 키를 추가하고, production 에서 fake 를 거부한다. `.env.example` 의 빈 자리표시 줄 때문에 빈 값은 "설정 안 함"(한도 키는 기본값)으로 처리한다.
 - 새 패키지 `packages/llm`: fake 공급자, Anthropic 어댑터(공식 SDK 1.22.0, `messages.stream`, effort low, 재시도 0), `streamWithTimeout`(첫 토큰 10초·전체 60초·abort 전파), `buildContext`(20개·24,000자), 시스템 프롬프트. 키를 읽는 `getProvider` 는 server-only 서브패스로만 노출하고 SDK 에러 원문은 버린다.
 - reviewer 차단 1건(전체 타임아웃 테스트가 첫 토큰 타이머 해제를 검증 못함)을 고치고 뮤테이션으로 검증, 권장 사항 반영. qa: AC7(부분)·AC8(빌드 부분)·AC9·AC11(부분)·0단계 health 회귀 통과. 테스트 43개.
