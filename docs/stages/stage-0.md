@@ -62,7 +62,7 @@ jarvis-starter/
 | bun / node | bun 1.4.4 / node ≥26.13.0 (T1) |
 | next / react                               | (T4에서 기록)                                      |
 | drizzle-orm / drizzle-kit / postgres       | (T3에서 기록)                                      |
-| zod / @biomejs/biome / vitest / typescript | zod: T2에서 기록 / 2.6.11 / 5.1.2 / 7.0.2 (+ @types/node 26.6.12) |
+| zod / @biomejs/biome / vitest / typescript | zod 4.6.7, server-only 0.0.1 (T2) / 2.6.11 / 5.1.2 / 7.0.2 (+ @types/node 26.6.12) |
 | PostgreSQL 이미지                          | `pgvector/pgvector:pg16` (메이저 16 고정, Q3 결정) |
 
 ### 루트 스크립트 (`package.json`)
@@ -85,12 +85,14 @@ jarvis-starter/
 
 ```ts
 // packages/shared/src/env.schema.ts  (server-only 없음, 순수 함수)
-export const serverEnvSchema: z.ZodObject<{
-  NODE_ENV: z.ZodDefault<z.ZodEnum<["development","test","production"]>>;
-  DATABASE_URL: z.ZodString; // .url() + postgres:// 또는 postgresql:// 시작 검증
-}>;
+// Zod 4 표기
+export const serverEnvSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }), // postgres:// 또는 postgresql://
+});
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
-/** 실패 시 Error throw. 메시지에는 누락/잘못된 "키 이름"만 포함, 값은 절대 포함하지 않는다. */
+export class EnvValidationError extends Error { readonly keys: readonly string[] } // 문제된 키 이름 목록
+/** 실패 시 EnvValidationError throw. 메시지·keys 에는 "키 이름"만 포함, 값은 절대 포함하지 않는다. */
 export function parseEnv(source: Record<string, string | undefined>): ServerEnv;
 
 // packages/shared/src/env.ts
