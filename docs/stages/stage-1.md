@@ -196,8 +196,18 @@ ChatView(fetch POST /api/chat, body {conversationId?, message})
 - **Q8 TanStack Query 사용 시점**: 1단계 읽기는 서버 컴포넌트 + `router.refresh()` 로 충분. → 추천: 1단계에서는 도입하지 않고, 클라이언트 캐시가 필요해지는 단계(3단계 음성 UI 등)에서 도입.
 - **Q9 실패 시 부분 응답 처리**: 타임아웃·abort 시 부분 assistant 응답을 버릴지 저장할지. → 추천: 버린다(단순, 불완전 응답이 다음 맥락을 오염시키지 않음). UI 에는 오류 문구와 함께 부분 텍스트를 그대로 남겨 보여준다.
 
+### 구현 메모 (T1)
+
+- env 선택 키(`ANTHROPIC_API_KEY`, `LLM_MODEL`)는 빈 문자열을 "설정 안 함"으로 본다(`.env.example` 의 빈 자리표시 줄 허용). `LLM_PROVIDER=anthropic` 인데 키가 비면 여전히 `ANTHROPIC_API_KEY` 이름만 담긴 에러.
+- `providers/anthropic.ts` 는 server-only. `@jarvis/llm` 의 vitest 설정에서 `server-only` 를 빈 모듈로 alias 해 SDK mock 테스트를 돌린다(앱 번들에는 영향 없음).
+- Anthropic 호출은 `messages.stream` + `output_config.effort: "low"`(Haiku 5.5 기본 medium → 첫 토큰 지연 감소), `max_tokens` 기본 1024, thinking 은 기본(adaptive). `stop_reason: "refusal"` 은 `LlmError("upstream")` 으로 처리.
+- SDK 에러는 코드(`rate_limited`/`aborted`/`upstream`)로만 바꾸고 원문 메시지는 버린다(키·헤더 유출 방지).
+- Anthropic 클라이언트는 `maxRetries: 0`, `timeout: 60_000`. SDK 자동 재시도가 429 를 첫 토큰 타임아웃으로 바꾸거나 지연을 늘리지 않게 한다.
+- env 빈 값: 선택 키는 "설정 안 함", 일일 한도 키는 기본값 적용.
+- `getProvider()`(fake/anthropic 선택·캐시)는 모듈 로드 시 env 를 읽어 단위 테스트 대신 AC8·AC9 와 T3 의 실제 실행으로 검증한다.
+
 ### 고정 버전 기록 (구현 후 채움)
 
 | 패키지 | 고정 버전 |
 | --- | --- |
-| 공급자 SDK (Q1) | (T1) |
+| 공급자 SDK (Q1) | `@anthropic-ai/sdk` 1.22.0 (T1) |

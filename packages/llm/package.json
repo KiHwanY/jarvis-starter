@@ -1,0 +1,18 @@
+{
+  "name": "@jarvis/llm",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./provider": "./src/provider.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.22.0",
+    "@jarvis/shared": "workspace:*",
+    "server-only": "0.0.1"
+  }
+}

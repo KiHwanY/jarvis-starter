@@ -1,12 +1,53 @@
 import { z } from "zod";
 
+/** 선택 키는 빈 문자열(`KEY=`)을 "설정 안 함"으로 본다. .env 파일의 빈 자리표시 줄을 허용하기 위함. */
+const optionalNonEmpty = <T extends z.ZodType>(schema: T) =>
+  z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    schema.optional(),
+  );
+
+/** 빈 문자열(`KEY=`)이면 기본값을 쓴다. */
+const emptyAsDefault = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === "" ? undefined : value), schema);
+
 /** 서버 전용 환경변수 스키마. server-only 를 import 하지 않는 순수 모듈이라 단위 테스트 대상이다. */
-export const serverEnvSchema = z.object({
-  NODE_ENV: z
-    .enum(["development", "test", "production"])
-    .default("development"),
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-});
+export const serverEnvSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(["development", "test", "production"])
+      .default("development"),
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    // 1단계 LLM 설정. LLM_PROVIDER 는 기본값 없이 명시적으로 선택한다.
+    LLM_PROVIDER: z.enum(["anthropic", "fake"]),
+    ANTHROPIC_API_KEY: optionalNonEmpty(z.string().min(20)),
+    LLM_MODEL: optionalNonEmpty(z.string().min(1)),
+    LLM_DAILY_REQUEST_LIMIT: emptyAsDefault(
+      z.coerce.number().int().positive().default(200),
+    ),
+    LLM_DAILY_TOKEN_LIMIT: emptyAsDefault(
+      z.coerce.number().int().positive().default(300_000),
+    ),
+  })
+  .superRefine((env, ctx) => {
+    if (
+      env.LLM_PROVIDER === "anthropic" &&
+      env.ANTHROPIC_API_KEY === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ANTHROPIC_API_KEY"],
+        message: "required when LLM_PROVIDER=anthropic",
+      });
+    }
+    if (env.NODE_ENV === "production" && env.LLM_PROVIDER === "fake") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["LLM_PROVIDER"],
+        message: "fake provider is not allowed in production",
+      });
+    }
+  });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 
