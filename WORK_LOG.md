@@ -143,3 +143,23 @@
 - 미완료: T2(DB 스키마·저장 함수), T3(`/api/chat`), T4(UI), 실제 키가 필요한 AC1·AC5.
 
 ---
+## 2026-12-17 14:58 ~ 15:01 (약 3분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 15 files changed, +985 / -1 |
+| 커밋 | `deeffb1` |
+
+### 요청
+- 1단계 T2(DB 스키마 + 대화/메시지 저장·사용량 함수) 진행, qa 통과 후 커밋하고 T3 진행.
+
+### 처리 결과
+- `packages/db/src/schema.ts` 에 `message_role` enum, `conversations`·`messages`·`llm_usage_daily` 를 추가하고 `drizzle-kit generate` 로 0001(테이블), `--custom` 으로 0002(고정 UUID 사용자 시드)를 만들었다. 변경 규모의 대부분은 자동 생성 마이그레이션 스냅샷이다(자동 생성 2개 포함).
+- `conversations.ts`(server-only)에 대화·메시지 저장/조회를, `usage.ts` 에 단일 UPSERT 로 하루 요청 1건을 원자적으로 예약하는 `reserveRequest` 와 `addTokens` 를 두었다. 날짜 경계는 순수 `kstDay()`(KST 자정).
+- 실제 로컬 DB 에서 2099년 날짜로 동시 5건·한도 2 → 2건만 성공, 토큰 초과 거절, 정렬·소유자 확인 후 생성 데이터를 지웠다.
+- reviewer 통과(차단 0). 권장 반영: 한도·토큰 수 입력 가드(`usage-guards.ts`, 첫 INSERT 경로 한도 우회 방지), `updated_at` 을 DB `now()` 로 통일. qa: AC11(DB·공통)·AC6 사전 확인·health 회귀 통과. 테스트 55개.
+- 미완료: T3(`/api/chat`), T4(UI). T3 에서 예약 시각을 `addTokens` 에 넘길 것.
+
+---
