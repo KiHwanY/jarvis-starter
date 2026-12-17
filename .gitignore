@@ -1,0 +1,21 @@
+# dependencies
+node_modules/
+
+# env (비밀값은 .env.local 에만)
+.env
+.env*.local
+
+# build output
+.next/
+out/
+dist/
+*.tsbuildinfo
+
+# logs
+*.log
+
+# OS
+.DS_Store
+
+# Claude Code 개인 설정
+.claude/settings.local.json
