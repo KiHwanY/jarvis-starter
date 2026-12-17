@@ -14,7 +14,10 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "typecheck": "tsc --noEmit -p tsconfig.json && bun --filter '*' typecheck",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:up": "docker compose --env-file .env.local up -d --wait db",
+    "db:generate": "bun --filter @jarvis/db db:generate",
+    "db:migrate": "bun --filter @jarvis/db db:migrate"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

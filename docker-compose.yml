@@ -1,0 +1,22 @@
+# 로컬 개발 전용 PostgreSQL 16 (+ pgvector 이미지, 확장 생성은 6단계).
+# 계정/비밀번호 jarvis/jarvis 는 로컬 전용 값이다. 원격 DB 에 재사용하지 않는다.
+# 주의: `docker compose down -v` 는 로컬 DB 볼륨(jarvis-pgdata)을 삭제한다. 스크립트에 넣지 않는다.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: jarvis
+      POSTGRES_PASSWORD: jarvis
+      POSTGRES_DB: jarvis
+    ports:
+      - "127.0.0.1:${JARVIS_DB_PORT:-5432}:5432"
+    volumes:
+      - jarvis-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U jarvis -d jarvis"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  jarvis-pgdata:

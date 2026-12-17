@@ -33,6 +33,7 @@ jarvis-starter/
 │  ├─ package.json, drizzle.config.ts, tsconfig.json
 │  ├─ src/schema.ts        # users 테이블
 │  ├─ src/client.ts        # import "server-only"; db 인스턴스, pingDb()
+│  ├─ src/ping.ts          # pingSql(sql, timeoutMs) 순수 함수 (+ ping.test.ts)
 │  ├─ src/index.ts         # export * from schema, client
 │  └─ migrations/          # drizzle-kit generate 결과 SQL (커밋한다)
 └─ packages/shared/        # @jarvis/shared
@@ -48,6 +49,7 @@ jarvis-starter/
 - 이름: `@jarvis/<폴더명>` (`@jarvis/web`, `@jarvis/db`, `@jarvis/shared`). 이후 단계도 동일 (`@jarvis/llm`, `@jarvis/tools`).
 - 내부 의존성은 `"@jarvis/db": "workspace:*"`.
 - 내부 패키지는 빌드 없이 TS 소스를 직접 export (`"exports": { ".": "./src/index.ts", "./env": "./src/env.ts" }`). `apps/web/next.config.ts`에 `transpilePackages: ["@jarvis/db","@jarvis/shared"]`.
+- `@jarvis/shared/env.schema` 서브패스: 값 없이 순수 스키마·`parseEnv` 만 노출. `drizzle.config.ts` 처럼 server-only 를 쓸 수 없는 도구 설정에서만 사용.
 - 서버 전용 모듈(`@jarvis/shared/env`, `@jarvis/db`)은 첫 줄에 `import "server-only"`. 패키지 `index.ts`에서 env를 재export하지 않는다(서브패스 `@jarvis/shared/env`로만 접근).
 
 ### 버전 고정 정책
@@ -61,7 +63,7 @@ jarvis-starter/
 | ------------------------------------------ | -------------------------------------------------- |
 | bun / node | bun 1.4.4 / node ≥26.13.0 (T1) |
 | next / react                               | (T4에서 기록)                                      |
-| drizzle-orm / drizzle-kit / postgres       | (T3에서 기록)                                      |
+| drizzle-orm / drizzle-kit / postgres | 0.45.4 / 0.31.11 / 4.3.0 (T3) |
 | zod / @biomejs/biome / vitest / typescript | zod 4.6.7, server-only 0.0.1 (T2) / 2.6.11 / 5.1.2 / 7.0.2 (+ @types/node 26.6.12) |
 | PostgreSQL 이미지                          | `pgvector/pgvector:pg16` (메이저 16 고정, Q3 결정) |
 
@@ -75,9 +77,9 @@ jarvis-starter/
 | `format`      | `biome format --write .`                                          |
 | `typecheck`   | 각 워크스페이스 `tsc --noEmit`                                    |
 | `test`        | `vitest run` (루트 config의 projects 전체)                        |
-| `db:up`       | `docker compose up -d db`                                         |
-| `db:generate` | `drizzle-kit generate` (packages/db)                              |
-| `db:migrate`  | `drizzle-kit migrate` (packages/db)                               |
+| `db:up` | `docker compose --env-file .env.local up -d --wait db` (healthy 까지 대기) |
+| `db:generate` | `bun --filter @jarvis/db db:generate` → `drizzle-kit generate` |
+| `db:migrate` | `bun --filter @jarvis/db db:migrate` → `drizzle-kit migrate` |
 
 > **주의: `bun test` ≠ `bun run test`.** `bun test`는 Bun 내장 테스트 러너를 실행하므로 Vitest 설정을 쓰지 않는다. 이 프로젝트의 테스트 명령은 항상 **`bun run test`**. (CLAUDE.md 표기도 `bun run test`로 정정함 — Q1 결정)
 
@@ -106,7 +108,11 @@ export const users: PgTable; // id uuid PK default gen_random_uuid(), created_at
 import "server-only";
 export const db: PostgresJsDatabase<typeof schema>;
 /** SELECT 1. timeoutMs(기본 2000) 내 응답 없거나 에러면 false. throw 하지 않는다. */
-export function pingDb(timeoutMs?: number): Promise<boolean>;
+export function pingDb(timeoutMs?: number): Promise<boolean>; // = pingSql(sql, timeoutMs)
+
+// packages/db/src/ping.ts  (server-only 없음, 순수 함수 → 단위 테스트 대상)
+/** 타임아웃 시 쿼리 cancel. 실패 사유는 onFailure 로 에러 코드/이름("timeout", "ECONNREFUSED" 등)만 전달. */
+export function pingSql(sql: Sql, timeoutMs: number, onFailure?: (reason: string) => void): Promise<boolean>;
 
 // apps/web/src/app/api/health/route.ts
 export const dynamic = "force-dynamic"; // 캐시 금지
@@ -140,19 +146,19 @@ curl GET /api/health
 
 ### docker-compose.yml
 
-- 서비스 `db`: `pgvector/pgvector:pg16` 이미지(PostgreSQL 16), 포트 `5432:5432`, 볼륨 `jarvis-pgdata`, healthcheck `pg_isready`.
+- 서비스 `db`: `pgvector/pgvector:pg16` 이미지(PostgreSQL 16), 포트 `127.0.0.1:${JARVIS_DB_PORT:-5432}:5432`(루트 `.env.local` 의 `JARVIS_DB_PORT` 로 변경, Q4), 볼륨 `jarvis-pgdata`, healthcheck `pg_isready`.
 - 계정/DB명/비밀번호는 로컬 전용값(`jarvis`/`jarvis`/`jarvis`), compose에서 `.env.local` 값이 아닌 고정 로컬값 사용. 이 값은 로컬 전용임을 주석으로 명시.
 
 ## 작업 분할 (각 작업은 반나절 이내)
 
 - [ ] **T1 모노레포 골격 + 도구** — 루트 `package.json`(workspaces, 스크립트), `bunfig.toml`, `tsconfig.base.json`, `biome.json`, `vitest.config.ts`, `.gitignore`, 빈 `packages/shared` 1개로 `bun run lint/typecheck/test` 동작 확인(샘플 테스트 1개).
 - [ ] **T2 shared env** — `env.schema.ts`, `env.ts`, `env.test.ts`, `.env.example`. 테스트: 정상 파싱 / `DATABASE_URL` 누락 시 throw / URL 형식 오류 시 throw / 에러 메시지에 값이 포함되지 않음.
-- [ ] **T3 db 패키지 + 로컬 DB** — `docker-compose.yml`, `packages/db`(schema, client, drizzle.config), 첫 마이그레이션 생성·커밋, `pingDb` 단위 테스트(타임아웃 시 false 반환, 실제 DB 불필요하도록 짧은 timeout + 닫힌 포트 사용).
+- [ ] **T3 db 패키지 + 로컬 DB** — `docker-compose.yml`, `packages/db`(schema, client, drizzle.config), 첫 마이그레이션 생성·커밋, `pingSql` 단위 테스트(닫힌 포트·응답 없는 TCP 서버에서 throw 없이 false, 타임아웃 준수 — 실제 DB 불필요). `client.ts` 는 server-only 라 순수 로직을 `ping.ts` 로 분리했다.
 - [ ] **T4 web 앱 + health** — `apps/web` Next.js(App Router, strict, `src/` 사용), `transpilePackages`, 루트 env 로딩, `/api/health`, `route.test.ts`(`pingDb`를 vi.mock 해 200/503 두 경우 검증).
 
 ## 완료 기준 (qa가 그대로 실행)
 
-사전 조건: Docker 실행 중, 5432·3000 포트 비어 있음, 깨끗한 클론.
+사전 조건: Docker 실행 중, 3000 포트와 `JARVIS_DB_PORT`(기본 5432) 포트 비어 있음, 깨끗한 클론. 5432 가 사용 중이면 `.env.local` 의 `JARVIS_DB_PORT` 와 `DATABASE_URL` 포트를 같은 값으로 바꾼다.
 
 ```
 cp .env.example .env.local      # 예시값 그대로 로컬 DB에 접속 가능해야 함
@@ -166,7 +172,7 @@ bun run db:migrate
 - [ ] **AC3 lint**: `bun run lint` exit code 0, 출력에 error 0개.
 - [ ] **AC4 typecheck**: `bun run typecheck` exit code 0.
 - [ ] **AC5 test**: `bun run test` exit code 0, 최소 테스트 6개 통과(env 4 + health 2), env "필수 변수 누락 시 에러" 케이스 포함. (`bun test` 아님)
-- [ ] **AC6 마이그레이션**: `docker compose exec db psql -U jarvis -d jarvis -c '\d users'` 출력에 `id`(uuid), `created_at`(timestamp with time zone) 컬럼 존재. `bun run db:migrate` 재실행 시 exit 0(멱등).
+- [ ] **AC6 마이그레이션**: `docker compose --env-file .env.local exec db psql -U jarvis -d jarvis -c '\d users'` 출력에 `id`(uuid), `created_at`(timestamp with time zone) 컬럼 존재. `bun run db:migrate` 재실행 시 exit 0(멱등).
 - [ ] **AC7 env 즉시 실패**: `DATABASE_URL= bun run dev` 실행 후 `curl localhost:3000/api/health` → 서버 로그에 `DATABASE_URL` 키 이름이 포함된 검증 에러, 200 응답 아님.
 - [ ] **AC8 빌드 + 번들 안전**: `bun run build` exit 0. `grep -r "DATABASE_URL\|postgres://" apps/web/.next/static` 결과 0줄.
 - [ ] **AC9 비밀값 관리**: `git check-ignore .env.local` exit 0. `git ls-files | grep -E '(^|/)\.env($|\.local)'` 결과 0줄. `.env.example`에는 키와 로컬 전용 예시값만(실제 API 키 없음).
