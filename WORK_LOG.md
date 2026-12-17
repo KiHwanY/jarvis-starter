@@ -184,3 +184,24 @@
 - 미완료: T4(채팅 UI), AC1·AC5(실제 키 필요), AC10(T4).
 
 ---
+## 2026-12-17 15:09 ~ 15:15 (약 6분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 11 files changed, +549 / -21 |
+| 커밋 | `5347d45` |
+
+### 요청
+- 1단계 T4(채팅 UI) 진행, qa 통과 후 커밋·push.
+
+### 처리 결과
+- `apps/web/src/app/chat/` 에 대화 목록 사이드바 레이아웃, 새 대화(`/chat`), 저장된 대화(`/chat/[id]`, uuid 검증·소유자 확인·없으면 404)를 만들었다.
+- `components/chat-view.tsx`(client)는 delta 를 텍스트로만 점진 표시하고, 전송 중 입력을 잠그며, 새 대화는 `meta` 수신 시 주소를 `/chat/{id}` 로 바꾸고 끝나면 `router.refresh()` 로 사이드바를 갱신한다. 언마운트 시 요청을 abort 하고 오류 시 부분 응답과 고정 문구를 보여준다.
+- 이벤트 타입을 Zod 스키마로 바꾸고 `lib/ndjson.ts` 파서가 줄마다 검증한다(청크 경계·빈 줄·깨진 JSON 테스트).
+- reviewer 통과(차단 0). 권장 반영: 오류로 끝난 새 대화도 사이드바 갱신, 오류 본문 Zod 검증, 종료 이벤트 없는 스트림 처리, 빈 말풍선 제거, `aria-busy`.
+- 브라우저(fake)로 AC10 확인, qa 가 1단계 AC2~AC4·AC6~AC11 통과 확인. 테스트 77개. `docs/stages/stage-1.md` 의 T1~T4 와 통과 AC 를 체크했다.
+- 미완료: AC1(첫 토큰 1초)·AC5(맥락 기억)는 실제 `ANTHROPIC_API_KEY` 가 있어야 검증 가능.
+
+---
