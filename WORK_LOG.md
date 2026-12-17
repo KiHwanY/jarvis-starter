@@ -104,3 +104,21 @@
 - 미완료: 0단계 완료. 1단계 설계 검토는 다음 작업.
 
 ---
+## 2026-12-17 14:45 ~ 14:48 (약 3분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 1 files changed, +189 / -24 |
+| 커밋 | `-` |
+
+### 요청
+- 0단계 커밋 후 1단계 준비. 이어서 GitHub 비공개 저장소 생성·push 요청.
+
+### 처리 결과
+- GitHub 비공개 저장소 `KiHwanY/jarvis-starter` 를 만들고 `main` 을 push 했다(`origin/main` 추적, 커밋 `af92b10` 까지). push 전 `.env*` 미추적을 확인했다.
+- architect 로 `docs/stages/stage-1.md` 초안을 0단계 형식으로 재작성했다. 새 패키지 `@jarvis/llm`(어댑터 + fake, 타임아웃, `buildContext`), env 키 추가, DB(`conversations`·`messages`·`llm_usage_daily`, 고정 UUID 사용자), `POST /api/chat` NDJSON 스트리밍, 작업 T1~T4, AC 11개(키 필요 항목 표시)를 담았다.
+- 미완료: 열린 질문 Q1~Q9 사용자 승인 대기. 승인 전 구현 착수 안 함. 문서 미커밋.
+
+---
