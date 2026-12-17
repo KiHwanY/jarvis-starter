@@ -149,10 +149,10 @@ ChatView(fetch POST /api/chat, body {conversationId?, message})
 
 ## 작업 분할 (각 작업은 반나절 이내)
 
-- [ ] **T1 env + `@jarvis/llm`** — env 키 추가와 테스트(anthropic 인데 키 없음 → 키 이름만 담긴 에러 / production 에서 fake 거부 / 한도 기본값). `types.ts`, `fake.ts`(응답: `"가짜 응답(맥락 {N}개): {마지막 user 메시지}"` 를 2~3글자씩 20ms 간격 delta, usage 고정 10/10), 실제 어댑터(SDK 스트림 → LlmEvent 변환, SDK mock 테스트), `streamWithTimeout`(fake timers 로 첫 토큰·전체 타임아웃, abort 전파 테스트), `buildContext` 테스트(개수·글자 예산·role 병합), `system.ts`.
-- [ ] **T2 DB 스키마 + 저장 함수** — 스키마 3개 + enum, 마이그레이션 2개(테이블, 시드), `constants.ts`, `conversations.ts`, `usage.ts`. 단위 테스트는 순수 부분만(KST 날짜 계산 함수 `kstDay(date)` 등). DB 함수는 AC 로 검증.
-- [ ] **T3 `POST /api/chat`** — `chatRequestSchema`, `runChat`, NDJSON 스트림, `route.test.ts`/`chat.test.ts`(deps mock): 400·404·429(provider 호출 0회)·정상 이벤트 순서(meta→delta→done)·timeout 시 error 이벤트·done 시 assistant 저장 1회·error 시 저장 0회·응답 어디에도 키 문자열 없음. `scripts/measure-ttft.ts` 작성.
-- [ ] **T4 채팅 UI** — `/chat` 레이아웃·사이드바, `/chat/[id]`, `ChatView`, `ndjson.ts` 파서 테스트(줄 경계가 청크 중간에 끊긴 경우, 빈 줄, 깨진 JSON 무시). `/` 페이지에 `/chat` 링크.
+- [x] **T1 env + `@jarvis/llm`** — env 키 추가와 테스트(anthropic 인데 키 없음 → 키 이름만 담긴 에러 / production 에서 fake 거부 / 한도 기본값). `types.ts`, `fake.ts`(응답: `"가짜 응답(맥락 {N}개): {마지막 user 메시지}"` 를 2~3글자씩 20ms 간격 delta, usage 고정 10/10), 실제 어댑터(SDK 스트림 → LlmEvent 변환, SDK mock 테스트), `streamWithTimeout`(fake timers 로 첫 토큰·전체 타임아웃, abort 전파 테스트), `buildContext` 테스트(개수·글자 예산·role 병합), `system.ts`.
+- [x] **T2 DB 스키마 + 저장 함수** — 스키마 3개 + enum, 마이그레이션 2개(테이블, 시드), `constants.ts`, `conversations.ts`, `usage.ts`. 단위 테스트는 순수 부분만(KST 날짜 계산 함수 `kstDay(date)` 등). DB 함수는 AC 로 검증.
+- [x] **T3 `POST /api/chat`** — `chatRequestSchema`, `runChat`, NDJSON 스트림, `route.test.ts`/`chat.test.ts`(deps mock): 400·404·429(provider 호출 0회)·정상 이벤트 순서(meta→delta→done)·timeout 시 error 이벤트·done 시 assistant 저장 1회·error 시 저장 0회·응답 어디에도 키 문자열 없음. `scripts/measure-ttft.ts` 작성.
+- [x] **T4 채팅 UI** — `/chat` 레이아웃·사이드바, `/chat/[id]`, `ChatView`, `ndjson.ts` 파서 테스트(줄 경계가 청크 중간에 끊긴 경우, 빈 줄, 깨진 JSON 무시). `/` 페이지에 `/chat` 링크.
 
 ## 완료 기준 (qa가 그대로 실행)
 
@@ -160,16 +160,16 @@ ChatView(fetch POST /api/chat, body {conversationId?, message})
 비용 표시: **[키 필요]** 항목만 실제 LLM 호출(소형 모델 기준 전체 10회 미만, 추정 $0.05 미만). 나머지는 fake 로 키·비용 없이 실행.
 
 - [ ] **AC1 첫 토큰 1초 [키 필요]**: `.env.local` 에 `LLM_PROVIDER=anthropic`, 실제 `ANTHROPIC_API_KEY` 설정 후 dev 재시작. `bun scripts/measure-ttft.ts --runs 5` → 각 회차의 "요청 전송 ~ 첫 `delta` 줄 수신" ms 와 중앙값 출력, **중앙값 ≤ 1000ms**면 exit 0(초과 시 exit 1). 측정 기준은 첫 delta 이며 curl `time_starttransfer`(헤더 수신 시각)는 쓰지 않는다. 각 회차는 새 대화, 질문 "한 문장으로 인사해줘". 첫 회차는 워밍업으로 1회 추가 실행 후 버린다.
-- [ ] **AC2 스트리밍 형식(fake)**: `curl -sN -X POST localhost:3000/api/chat -H 'content-type: application/json' -d '{"message":"안녕"}'` → 첫 줄 `{"type":"meta","conversationId":"<uuid>"}`, `delta` 줄 2개 이상, 마지막 줄 `{"type":"done"}`. 헤더 `content-type: application/x-ndjson` 포함(`-i` 로 확인).
-- [ ] **AC3 저장·새로고침 유지(fake)**: AC2 의 conversationId 로 `curl -s localhost:3000/chat/<id> | grep -c '가짜 응답'` ≥ 1, `| grep -c '안녕'` ≥ 1. `docker compose --env-file .env.local exec db psql -U jarvis -d jarvis -tAc "select role, count(*) from messages where conversation_id='<id>' group by role order by role"` → `user|1`, `assistant|1`. `assistant` 행의 `input_tokens`, `output_tokens` 가 NOT NULL.
-- [ ] **AC4 이어서 대화(fake)**: 같은 conversationId 로 `{"conversationId":"<id>","message":"두번째"}` 전송 → delta 를 이은 문자열에 `맥락 3개` 포함(user·assistant·user). 존재하지 않는 UUID 로 보내면 404 `{"error":"not_found"}`, `"message":""` 는 400.
+- [x] **AC2 스트리밍 형식(fake)**: `curl -sN -X POST localhost:3000/api/chat -H 'content-type: application/json' -d '{"message":"안녕"}'` → 첫 줄 `{"type":"meta","conversationId":"<uuid>"}`, `delta` 줄 2개 이상, 마지막 줄 `{"type":"done"}`. 헤더 `content-type: application/x-ndjson` 포함(`-i` 로 확인).
+- [x] **AC3 저장·새로고침 유지(fake)**: AC2 의 conversationId 로 `curl -s localhost:3000/chat/<id> | grep -c '가짜 응답'` ≥ 1, `| grep -c '안녕'` ≥ 1. `docker compose --env-file .env.local exec db psql -U jarvis -d jarvis -tAc "select role, count(*) from messages where conversation_id='<id>' group by role order by role"` → `user|1`, `assistant|1`. `assistant` 행의 `input_tokens`, `output_tokens` 가 NOT NULL.
+- [x] **AC4 이어서 대화(fake)**: 같은 conversationId 로 `{"conversationId":"<id>","message":"두번째"}` 전송 → delta 를 이은 문자열에 `맥락 3개` 포함(user·assistant·user). 존재하지 않는 UUID 로 보내면 404 `{"error":"not_found"}`, `"message":""` 는 400.
 - [ ] **AC5 맥락 기억 [키 필요]**: anthropic 설정에서 새 대화 "내 이름은 민수야" → 같은 대화 "내 이름 뭐야?" → 두 번째 응답 텍스트에 `민수` 포함. 3회 시도 중 3회 성공.
-- [ ] **AC6 일일 한도(fake)**: `.env.local` 에 `LLM_DAILY_REQUEST_LIMIT=2` 설정, `psql -c "delete from llm_usage_daily"`(로컬 qa 전용, 사용량 기록만 지움) 후 dev 재시작. 새 대화 요청 3회 → 1·2회 200, 3회째 HTTP 429 + 본문 `"error":"daily_limit_exceeded"` 와 한국어 `message`. 3회째 전후로 `select count(*) from messages` 값 불변. 단위 테스트 "429 시 provider 호출 0회" 통과. 확인 후 한도 값 원복.
-- [ ] **AC7 타임아웃**: `bun run test` 에 `streamWithTimeout` 의 첫 토큰 타임아웃·전체 타임아웃 테스트 포함·통과, 타임아웃 시 route 가 `{"type":"error","code":"timeout",...}` 줄을 내보내고 assistant 저장 0회인 테스트 통과.
-- [ ] **AC8 키 비노출**: `.env.local` 에 `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY=sk-ant-qa-marker-7f3a9c1e5b2d4086`(가짜, 호출 안 함) 로 `bun run build` exit 0. `grep -r "sk-ant-qa-marker" apps/web/.next/static` 0줄, `grep -rl "ANTHROPIC_API_KEY" apps/web/.next/static` 0줄. 같은 설정으로 dev 실행 후 AC2 curl(업스트림 인증 실패 유도) → 응답과 dev 서버 로그 모두에 `sk-ant-qa-marker` 0회, 응답에 `{"type":"error","code":"upstream"` 포함.
-- [ ] **AC9 env 검증**: `LLM_PROVIDER=anthropic ANTHROPIC_API_KEY= bun run build` → exit ≠ 0, 출력에 `ANTHROPIC_API_KEY` 키 이름 포함. `LLM_PROVIDER=fake bun run build` → exit ≠ 0, 출력에 `LLM_PROVIDER` 포함.
-- [ ] **AC10 UI 수동 확인(fake)**: 브라우저 `localhost:3000/chat` 에서 전송 → 글자가 점진적으로 나타남, 전송 중 버튼 비활성, 완료 후 주소가 `/chat/<id>` 로 바뀌고 사이드바 최상단에 새 대화 제목 표시, 새로고침 후 동일 내용. 응답에 `<b>x</b>` 를 포함시키는 질문 시 태그가 문자 그대로 보임(HTML 미해석).
-- [ ] **AC11 공통**: `bun run lint`, `bun run typecheck` exit 0. `bun run test` exit 0, 0단계 테스트 포함 최소 25개 통과. 0단계 AC1·AC6·AC10 재실행 통과(`grep -rE '"[\^~][0-9]'` 0줄 포함). `\d conversations`, `\d messages`, `\d llm_usage_daily` 에 위 컬럼 존재, `select count(*) from users where id='00000000-0000-4000-8000-000000000001'` = 1, `db:migrate` 재실행 exit 0.
+- [x] **AC6 일일 한도(fake)**: `.env.local` 에 `LLM_DAILY_REQUEST_LIMIT=2` 설정, `psql -c "delete from llm_usage_daily"`(로컬 qa 전용, 사용량 기록만 지움) 후 dev 재시작. 새 대화 요청 3회 → 1·2회 200, 3회째 HTTP 429 + 본문 `"error":"daily_limit_exceeded"` 와 한국어 `message`. 3회째 전후로 `select count(*) from messages` 값 불변. 단위 테스트 "429 시 provider 호출 0회" 통과. 확인 후 한도 값 원복.
+- [x] **AC7 타임아웃**: `bun run test` 에 `streamWithTimeout` 의 첫 토큰 타임아웃·전체 타임아웃 테스트 포함·통과, 타임아웃 시 route 가 `{"type":"error","code":"timeout",...}` 줄을 내보내고 assistant 저장 0회인 테스트 통과.
+- [x] **AC8 키 비노출**: `.env.local` 에 `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY=sk-ant-qa-marker-7f3a9c1e5b2d4086`(가짜, 호출 안 함) 로 `bun run build` exit 0. `grep -r "sk-ant-qa-marker" apps/web/.next/static` 0줄, `grep -rl "ANTHROPIC_API_KEY" apps/web/.next/static` 0줄. 같은 설정으로 dev 실행 후 AC2 curl(업스트림 인증 실패 유도) → 응답과 dev 서버 로그 모두에 `sk-ant-qa-marker` 0회, 응답에 `{"type":"error","code":"upstream"` 포함.
+- [x] **AC9 env 검증**: `LLM_PROVIDER=anthropic ANTHROPIC_API_KEY= bun run build` → exit ≠ 0, 출력에 `ANTHROPIC_API_KEY` 키 이름 포함. `LLM_PROVIDER=fake bun run build` → exit ≠ 0, 출력에 `LLM_PROVIDER` 포함.
+- [x] **AC10 UI 수동 확인(fake)**: 브라우저 `localhost:3000/chat` 에서 전송 → 글자가 점진적으로 나타남, 전송 중 버튼 비활성, 완료 후 주소가 `/chat/<id>` 로 바뀌고 사이드바 최상단에 새 대화 제목 표시, 새로고침 후 동일 내용. 응답에 `<b>x</b>` 를 포함시키는 질문 시 태그가 문자 그대로 보임(HTML 미해석).
+- [x] **AC11 공통**: `bun run lint`, `bun run typecheck` exit 0. `bun run test` exit 0, 0단계 테스트 포함 최소 25개 통과. 0단계 AC1·AC6·AC10 재실행 통과(`grep -rE '"[\^~][0-9]'` 0줄 포함). `\d conversations`, `\d messages`, `\d llm_usage_daily` 에 위 컬럼 존재, `select count(*) from users where id='00000000-0000-4000-8000-000000000001'` = 1, `db:migrate` 재실행 exit 0.
 
 ## 리스크 / 안전 고려사항
 
@@ -226,6 +226,18 @@ ChatView(fetch POST /api/chat, body {conversationId?, message})
 - `addTokens` 에는 예약 시각을 넘긴다. 로그: `[chat] pre-llm Nms`, `[chat] llm error code=...`, `[chat] daily limit exceeded reason=...`.
 - `apps/web` vitest 도 `server-only` 를 빈 모듈로 alias. route 테스트는 `chat-deps` 만 mock 하고 실제 runChat·NDJSON 경로를 탄다.
 - 로컬 fake 확인: AC2·AC3(DB)·AC4·AC6 통과(AC6 은 `.env.local` 대신 `LLM_DAILY_REQUEST_LIMIT` 환경변수로 한도를 주입해 기존 사용량 삭제 없이 확인).
+
+### 구현 메모 (T4)
+
+- 이벤트 스키마를 Zod(`chatStreamEventSchema`, `lib/chat-types.ts`)로 바꿔 클라이언트 NDJSON 파서(`lib/ndjson.ts`)가 받은 줄을 검증한다(외부 입력). 스키마에 맞지 않거나 깨진 줄·빈 줄은 버린다.
+- `ChatView`: 전송 중 입력·버튼 비활성, Enter 전송(IME 조합 중 제외)·Shift+Enter 줄바꿈, 새 대화는 `meta` 수신 시 `history.replaceState` 로 `/chat/{id}`, `done` 후 `router.refresh()` 로 사이드바 갱신. 화면을 떠나면 요청 abort. 오류 시 부분 응답은 남기고 오류 문구 표시(Q9). 429 등 JSON 오류는 서버 `message` 만 표시. 오류 본문은 Zod 로 검증. `done`·`error` 없이 스트림이 끝나면 기본 오류 문구, 내용이 빈 assistant 말풍선은 지운다. 새 대화는 오류로 끝나도 `router.refresh()` 로 사이드바에 보이게 한다. 목록은 `aria-live` 대신 `aria-busy`(delta 마다 스크린리더 낭독 방지).
+- `/chat/[id]` 는 id 를 `z.uuid()` 로 검증하고 없는 대화는 `notFound()`(404). `/chat` 레이아웃·페이지는 `force-dynamic`.
+- 로컬 확인(fake, 브라우저): AC10 전 항목(점진 표시 1→3→6…자, 전송 중 비활성, 주소 변경, 사이드바 최상단, 새로고침 유지, `<b>x</b>` 문자 그대로·`<b>` 요소 0개), AC3 페이지 grep, 콘솔 에러 0.
+
+### 검증 상태 (2026-12-17)
+
+- qa 통과: AC2·AC3·AC4·AC6(기존 데이터 삭제 대신 env 로 한도 주입)·AC7·AC8·AC9·AC10·AC11. AC10 의 점진 표시·전송 중 비활성·주소 변경은 메인 세션이 브라우저로 확인.
+- **미검증: AC1(첫 토큰 1초)·AC5(맥락 기억)** — 실제 `ANTHROPIC_API_KEY` 가 필요. 키 설정 후 `bun scripts/measure-ttft.ts --runs 5` 와 AC5 절차로 확인해야 1단계 완료.
 
 ### 고정 버전 기록 (구현 후 채움)
 

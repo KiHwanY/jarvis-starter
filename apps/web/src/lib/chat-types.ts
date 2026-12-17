@@ -7,16 +7,28 @@ export const chatRequestSchema = z.object({
 });
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 
-export type ChatErrorCode = "timeout" | "upstream" | "rate_limited";
+export const chatErrorCodeSchema = z.enum([
+  "timeout",
+  "upstream",
+  "rate_limited",
+]);
 
-/** NDJSON 응답의 한 줄(Q6). */
-export type ChatStreamEvent =
-  | { type: "meta"; conversationId: string }
-  | { type: "delta"; text: string }
-  | { type: "done" }
-  | { type: "error"; code: ChatErrorCode; message: string };
+/** NDJSON 응답의 한 줄(Q6). 클라이언트는 받은 줄을 이 스키마로 검증한다(외부 입력). */
+export const chatStreamEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("meta"), conversationId: z.uuid() }),
+  z.object({ type: z.literal("delta"), text: z.string() }),
+  z.object({ type: z.literal("done") }),
+  z.object({
+    type: z.literal("error"),
+    code: chatErrorCodeSchema,
+    message: z.string(),
+  }),
+]);
+export type ChatStreamEvent = z.infer<typeof chatStreamEventSchema>;
 
 /** 스트림 중 오류를 사용자에게 보여줄 고정 문구. 업스트림 원문은 절대 담지 않는다. */
+export type ChatErrorCode = z.infer<typeof chatErrorCodeSchema>;
+
 export const CHAT_ERROR_MESSAGES: Record<ChatErrorCode, string> = {
   timeout: "응답이 너무 오래 걸려 중단했어요. 다시 시도해 주세요.",
   rate_limited: "지금 요청이 많아요. 잠시 후 다시 시도해 주세요.",
