@@ -163,3 +163,24 @@
 - 미완료: T3(`/api/chat`), T4(UI). T3 에서 예약 시각을 `addTokens` 에 넘길 것.
 
 ---
+## 2026-12-17 15:02 ~ 15:08 (약 6분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 16 files changed, +804 / -5 |
+| 커밋 | `12fe05e` |
+
+### 요청
+- 1단계 T3(`POST /api/chat` 스트리밍 + TTFT 측정 스크립트) 진행, qa 통과 후 커밋하고 T4 진행.
+
+### 처리 결과
+- `apps/web/src/server/chat.ts` 의 `runChat` 이 대화 확인(404) → 일일 한도 예약(429, 아무것도 저장 안 함) → 새 대화 생성 → user 저장 → 맥락 구성 → LLM 스트림 순으로 처리하고, 완료 시에만 assistant 저장·토큰 합산(예약 시각 기준)을 한다. 429 시 빈 대화가 남지 않도록 설계 순서(대화 생성 → 예약)를 바꿨고 문서에 기록했다.
+- `src/app/api/chat/route.ts` 는 Zod 검증 후 NDJSON(`meta`→`delta*`→`done|error`)으로 응답하며, 응답 본문 cancel 시 생성기를 닫아 업스트림을 abort 한다. 응답·로그에는 고정 한국어 문구와 코드만 남긴다. 이벤트 타입·스키마는 클라이언트 공용으로 `src/lib/chat-types.ts` 에 두었다.
+- `scripts/measure-ttft.ts`: 첫 delta 까지 ms, 워밍업 제외, 중앙값 ≤1000ms 판정, 잘못된 인자는 exit 2.
+- reviewer 통과(차단 0). 권장 반영: 스트림 도중 abort·body cancel 테스트(뮤테이션으로 유효성 확인), 스트림 예외 원문 차단, 측정 인자 검증, 500 로그 누출 테스트. 테스트 72개.
+- qa: AC2·AC3(DB)·AC4·AC6(기존 데이터 삭제 없이 env 로 한도 주입)·AC7·AC8(가짜 키로 인증 실패 요청 1회, 비용 없음)·AC9·AC11(부분) 통과. AC1·AC5 는 실제 키가 없어 미검증(fake 로 측정 스크립트 동작만 확인, 중앙값 36ms).
+- 미완료: T4(채팅 UI), AC1·AC5(실제 키 필요), AC10(T4).
+
+---
