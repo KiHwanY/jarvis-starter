@@ -216,6 +216,17 @@ ChatView(fetch POST /api/chat, body {conversationId?, message})
 - T3 의 `runChat` 은 `reserveRequest` 에 쓴 시각을 `addTokens` 에도 넘겨 자정을 넘긴 요청의 토큰이 같은 날에 합산되게 한다.
 - 실제 DB 확인(먼 미래 날짜로 실행 후 정리): 동시 5건 예약·한도 2 → 정확히 2건 성공, 토큰 초과 시 `tokens` 거절, 메시지 순서·소유자 불일치 null·사이드바 정렬 확인.
 
+### 구현 메모 (T3)
+
+- 순서 변경: 데이터 흐름의 2(대화 생성)와 3(한도 예약)을 바꿔 **대화 확인(404) → 한도 예약(429) → 새 대화 생성** 순으로 했다. 429 일 때 빈 대화가 남지 않게 하기 위함.
+- 파일 분리: `lib/chat-types.ts`(Zod 요청 스키마·이벤트 타입·고정 한국어 문구, 순수), `server/chat.ts`(runChat, server-only), `server/chat-deps.ts`(실제 DB·LLM 연결), `server/ndjson-response.ts`(ReadableStream, 클라이언트가 끊으면 생성기 return → 업스트림 abort).
+- 스트림 시작 전 예외(DB 장애 등)는 500 `{"error":"internal"}`, 로그에는 에러 이름만. assistant 저장·토큰 합산 실패는 스트림에 `error(upstream)`.
+- 한도 예약 뒤 DB 단계(대화 생성·user 저장)나 `getProvider()` 가 실패하면 500 이고, 빈 대화나 답 없는 user 메시지가 남을 수 있다. 요청 수는 차감된 채 유지(리스크 "에러 요청도 차감"과 같음). 연속 user 메시지는 `buildContext` 가 병합한다. 1단계 범위에서 허용.
+- 이벤트 타입·요청 스키마·고정 문구는 클라이언트도 쓰므로 `src/lib/chat-types.ts`(순수)에 둔다. NDJSON 스트림 내부 예외는 고정 메시지로만 끝낸다.
+- `addTokens` 에는 예약 시각을 넘긴다. 로그: `[chat] pre-llm Nms`, `[chat] llm error code=...`, `[chat] daily limit exceeded reason=...`.
+- `apps/web` vitest 도 `server-only` 를 빈 모듈로 alias. route 테스트는 `chat-deps` 만 mock 하고 실제 runChat·NDJSON 경로를 탄다.
+- 로컬 fake 확인: AC2·AC3(DB)·AC4·AC6 통과(AC6 은 `.env.local` 대신 `LLM_DAILY_REQUEST_LIMIT` 환경변수로 한도를 주입해 기존 사용량 삭제 없이 확인).
+
 ### 고정 버전 기록 (구현 후 채움)
 
 | 패키지 | 고정 버전 |
