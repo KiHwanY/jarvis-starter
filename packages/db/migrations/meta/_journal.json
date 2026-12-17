@@ -8,6 +8,20 @@
       "when": 1797485818071,
       "tag": "0000_init_users",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797487143890,
+      "tag": "0001_chat_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797487144181,
+      "tag": "0002_seed_default_user",
+      "breakpoints": true
     }
   ]
 }

@@ -206,6 +206,16 @@ ChatView(fetch POST /api/chat, body {conversationId?, message})
 - env 빈 값: 선택 키는 "설정 안 함", 일일 한도 키는 기본값 적용.
 - `getProvider()`(fake/anthropic 선택·캐시)는 모듈 로드 시 env 를 읽어 단위 테스트 대신 AC8·AC9 와 T3 의 실제 실행으로 검증한다.
 
+### 구현 메모 (T2)
+
+- `kstDay()` 는 순수 모듈 `packages/db/src/kst-day.ts`(+test)로 분리했다. `reserveRequest`·`addTokens` 는 테스트·검증용으로 선택 인자 `at: Date` 를 받는다.
+- `constants.ts` 에 `getCurrentUserId()`(현재는 `DEFAULT_USER_ID` 반환)를 함께 두어 로그인 도입 시 교체 지점을 하나로 했다.
+- `listMessages(conversationId, limit = 200)` 는 최근 limit 개를 시간순으로 돌려준다(`/api/chat` 은 40, 화면은 기본값).
+- 토큰 한도 판정: `reserveRequest` 가 거절하면 같은 날 행을 다시 읽어 요청 수 초과면 `requests`, 아니면 `tokens`.
+- 입력 가드(`usage-guards.ts`, 순수 + test): 한도는 양의 정수(첫 INSERT 경로 우회 방지), 토큰 수는 0 이상의 정수(공급자 usage 는 외부 입력). `updated_at` 은 DB `now()` 로 갱신.
+- T3 의 `runChat` 은 `reserveRequest` 에 쓴 시각을 `addTokens` 에도 넘겨 자정을 넘긴 요청의 토큰이 같은 날에 합산되게 한다.
+- 실제 DB 확인(먼 미래 날짜로 실행 후 정리): 동시 5건 예약·한도 2 → 정확히 2건 성공, 토큰 초과 시 `tokens` 거절, 메시지 순서·소유자 불일치 null·사이드바 정렬 확인.
+
 ### 고정 버전 기록 (구현 후 채움)
 
 | 패키지 | 고정 버전 |
