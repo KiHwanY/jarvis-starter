@@ -19,3 +19,88 @@
 - 미완료: 열린 질문 Q1~Q7 사용자 승인 대기, 승인 전 구현 착수 안 함.
 
 ---
+## 2026-12-17 14:27 ~ 14:31 (약 4분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 22 files changed, +906 / -0 |
+| 커밋 | `00d800c`, `3b48d21` |
+
+### 요청
+- 0단계 열린 질문 Q1~Q7 을 추천안대로 확정하고 구현 진행.
+
+### 처리 결과
+- Q1: `CLAUDE.md` 의 테스트 명령을 `bun run test` 로 정정하고 `typecheck`, `db:up` 을 추가했다. 같은 혼동을 막으려고 `.claude/agents/reviewer.md`, `qa.md` 의 `bun test` 표기도 바꿨다. Q3: `docs/stages/stage-0.md` 의 DB 이미지를 `pgvector/pgvector:pg16` 으로 바꾸고 Q1~Q7 확정을 표시했다.
+- T1 구현: Bun workspaces 루트 `package.json`(lint/format/typecheck/test), `bunfig.toml`(exact 버전), `tsconfig.base.json`(strict), `biome.json`(`noExplicitAny` error, md 제외), `vitest.config.ts`(projects), `.gitignore`, 샘플 테스트가 있는 `packages/shared` 를 만들었다. 버전은 Biome 2.6.11, Vitest 5.1.2, TypeScript 7.0.2 로 고정했다.
+- reviewer 통과(차단 0). 권장 반영: Biome 마크다운 포매터가 에이전트 frontmatter 에 넣은 빈 줄 제거, 루트 `tsconfig.json` 추가로 vitest 설정까지 typecheck, `.claude/settings.local.json` ignore. qa: AC3·AC4·AC10 통과, AC5·AC9 T1 범위 통과.
+- 커밋은 저장소 첫 커밋이라 스타터 문서(`00d800c`, 9 files +535)와 T1 도구 설정(`3b48d21`, 13 files +371)으로 나눴다. 변경 규모는 두 커밋 합계이며 문서 쪽에는 기존 스타터 키트 파일 전체가 포함된다.
+- 특이사항: 세션 sandbox 에서 `biome format --write` 가 "Operation not permitted"(exit 137)로 실패해 해당 파일은 직접 정렬했다. 첫 `biome format` 실행 때 md 문서 서식(표 정렬·빈 줄)이 바뀐 상태로 커밋됐다.
+- 미완료: T2(env 검증)~T4(web·health), 바뀐 에이전트 정의 로드 확인은 새 세션에서.
+
+---
+## 2026-12-17 14:31 ~ 14:33 (약 2분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 7 files changed, +155 / -7 |
+| 커밋 | `fb9aff3` |
+
+### 요청
+- 0단계 T2(shared 환경변수 Zod 검증) 진행.
+
+### 처리 결과
+- `packages/shared/src/env.schema.ts` 에 Zod 4 스키마와 `parseEnv` 를 순수 모듈로 두었다. `DATABASE_URL` 은 postgres(ql) URL, `NODE_ENV` 는 enum + 기본값 development. 실패 시 `EnvValidationError`(Error 상속, `keys`)를 던지며 메시지에는 키 이름만 넣어 비밀값 노출을 막는다.
+- `env.ts` 는 `server-only` 를 import 하고 로드 시 1회 검증한 `env` 를 내보낸다. `@jarvis/shared/env` 서브패스로만 노출하고 `index.ts` 에서는 재export 하지 않는다. 로컬 전용 예시값만 담은 `.env.example` 을 추가했다.
+- 테스트 8개(정상/누락/빈 값/형식 오류/NODE_ENV 오류/값 미포함 2종)를 `env.test.ts` 에 작성했다. zod 4.6.7, server-only 0.0.1 고정.
+- reviewer 통과(차단 0). 권장에 따라 `docs/stages/stage-0.md` 의 env 인터페이스를 Zod 4 표기와 `EnvValidationError` 로 맞추고, 다른 키 값 누출 테스트를 추가했다. qa: AC3·AC4·AC5(env 부분)·AC9·AC10 통과, AC7 사전 확인 통과.
+- 특이사항: sandbox 에서 `biome format --write` 가 막혀 stdin 포맷 결과를 파일에 덮어쓰는 방식으로 서식을 맞췄다.
+- 미완료: `env.ts` 가 import 시점에 검증하므로 T4 의 `next build` 환경에 `DATABASE_URL` 이 필요한지 AC8 과 함께 확인해야 한다. T3·T4 남음.
+
+---
+## 2026-12-17 14:35 ~ 14:39 (약 4분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 18 files changed, +516 / -11 |
+| 커밋 | `06e82ef` |
+
+### 요청
+- 0단계 T3(db 패키지 + 로컬 PostgreSQL + 첫 마이그레이션) 진행.
+
+### 처리 결과
+- `docker-compose.yml` 에 `pgvector/pgvector:pg16` 로컬 DB를 추가했다. 이 머신의 5432 를 다른 프로젝트 컨테이너가 쓰고 있어 Q4 결정대로 포트를 `JARVIS_DB_PORT`(루트 `.env.local`, `db:up` 이 `--env-file` 로 읽음)로 바꿀 수 있게 하고 127.0.0.1 에만 바인딩했다. healthcheck 는 initdb 중 오판을 피하려고 TCP(`-h 127.0.0.1`) 경로로 확인한다.
+- `packages/db` 에 Drizzle `users` 스키마, `client.ts`(server-only, `db`·`pingDb`), 순수 `ping.ts`(`pingSql`)를 만들었다. `client.ts` 가 server-only 라 테스트를 위해 ping 로직을 분리했고, 타임아웃 시 쿼리를 cancel 해 풀 고갈을 막으며 실패 사유는 에러 코드만 로그에 남긴다.
+- `drizzle.config.ts` 는 `process.loadEnvFile` 로 루트 `.env.local` 을 읽고 `@jarvis/shared/env.schema`(server-only 없는 서브패스, 신규)로 검증한다. 첫 마이그레이션 `packages/db/migrations/0000_init_users.sql` 생성·적용, 재실행 멱등 확인.
+- 버전: drizzle-orm 0.45.4, drizzle-kit 0.31.11, postgres 4.3.0. reviewer 통과(차단 0, 권장 4건 반영), qa: AC3·AC4·AC5(부분)·AC6·AC9·AC10 통과.
+- 특이사항: 로컬 `.env.local`(5433 포트)을 생성했다(ignore 대상, 미커밋). DB 컨테이너 `jarvis-starter-db-1` 은 T4 용으로 켜 둔 상태.
+- 미완료: T4(web 앱 + `/api/health`), AC1·AC2·AC7·AC8 검증.
+
+---
+## 2026-12-17 14:40 ~ 14:45 (약 5분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 13 files changed, +318 / -18 |
+| 커밋 | `5bc0653` |
+
+### 요청
+- 0단계 T4(Next.js web 앱 + `/api/health`) 진행, qa 통과 후 커밋.
+- 빌드 시 `DATABASE_URL` 누락은 지금처럼 즉시 실패로 유지하기로 사용자 결정.
+
+### 처리 결과
+- `apps/web` 에 Next.js 16.5.2 / React 19.3.1 앱을 만들고 `src/app/api/health/route.ts` 에서 `pingDb(2000)` 결과로 200 ok / 503 degraded 를 `no-store` 로 반환한다. `route.test.ts` 는 `pingDb` 를 mock 해 두 경우의 상태코드·헤더·본문(추가 필드 없음)을 검증한다.
+- 설계의 `@next/env` `loadEnvConfig(루트)` 는 Next 가 먼저 apps/web 기준으로 읽고 캐시해 무시되는 것을 확인(health 500)하고, `next.config.ts` 에서 `process.loadEnvFile` 로 루트 `.env.local` 을 읽도록 바꿨다.
+- `next-env.d.ts` 는 `.next/types` 를 참조해 클린 클론 typecheck 를 깨므로 gitignore 했다. `next dev` 가 생성하는 `apps/web/AGENTS.md` 는 커밋하되, 업그레이드 지시 블록이 Q7·프롬프트 인젝션 원칙과 맞지 않아 `experimental.agentUpgrade: false` 로 껐다.
+- reviewer 통과(차단 0, 권장·사소 반영). qa 가 `docs/stages/stage-0.md` AC1~AC10 전체 통과를 실제 실행으로 확인했고, 문서의 T1~T4·AC 체크박스를 완료로 표시했다.
+- 특이사항: 빌드 시 env 누락 즉시 실패는 사용자 결정으로 유지(문서 리스크에 기록). `db:migrate` 재실행 시 "schema drizzle already exists" NOTICE 가 stderr 에 찍히지만 exit 0 이다.
+- 미완료: 0단계 완료. 1단계 설계 검토는 다음 작업.
+
+---
