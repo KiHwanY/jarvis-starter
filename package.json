@@ -11,6 +11,8 @@
     "packages/*"
   ],
   "scripts": {
+    "dev": "bun --filter @jarvis/web dev",
+    "build": "bun --filter @jarvis/web build",
     "lint": "biome check .",
     "format": "biome format --write .",
     "typecheck": "tsc --noEmit -p tsconfig.json && bun --filter '*' typecheck",

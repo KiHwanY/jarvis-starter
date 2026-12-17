@@ -62,7 +62,7 @@ jarvis-starter/
 | 패키지                                     | 고정 버전                                          |
 | ------------------------------------------ | -------------------------------------------------- |
 | bun / node | bun 1.4.4 / node ≥26.13.0 (T1) |
-| next / react                               | (T4에서 기록)                                      |
+| next / react | next 16.5.2 / react·react-dom 19.3.1 (@types/react 19.3.4, @types/react-dom 19.3.0) (T4) |
 | drizzle-orm / drizzle-kit / postgres | 0.45.4 / 0.31.11 / 4.3.0 (T3) |
 | zod / @biomejs/biome / vitest / typescript | zod 4.6.7, server-only 0.0.1 (T2) / 2.6.11 / 5.1.2 / 7.0.2 (+ @types/node 26.6.12) |
 | PostgreSQL 이미지                          | `pgvector/pgvector:pg16` (메이저 16 고정, Q3 결정) |
@@ -135,7 +135,7 @@ curl GET /api/health
  → false → 503 {"status":"degraded","db":"error"}
 ```
 
-- 환경변수 로딩: 단일 루트 `.env.local`을 원본으로 사용(열린 질문 Q2). Next는 `apps/web` 기준으로만 `.env*`를 읽으므로 `next.config.ts`에서 `@next/env`의 `loadEnvConfig(<루트 경로>)`로 루트 파일을 로드, `drizzle.config.ts`도 같은 루트 파일을 읽는다.
+- 환경변수 로딩: 단일 루트 `.env.local`을 원본으로 사용(열린 질문 Q2). Next는 `apps/web` 기준으로만 `.env*`를 읽고 그 결과를 캐시하므로(`@next/env` 의 `loadEnvConfig` 재호출은 무시됨 — T4에서 확인), `next.config.ts`와 `drizzle.config.ts` 모두 `process.loadEnvFile(<루트>/.env.local)`로 루트 파일을 읽는다(기존 환경변수는 덮어쓰지 않음).
 - env 검증 실패 시 서버 기동(또는 첫 import)에서 즉시 실패 → 잘못된 설정으로 조용히 동작하지 않게 한다.
 
 ### DB 스키마 변경
@@ -151,10 +151,10 @@ curl GET /api/health
 
 ## 작업 분할 (각 작업은 반나절 이내)
 
-- [ ] **T1 모노레포 골격 + 도구** — 루트 `package.json`(workspaces, 스크립트), `bunfig.toml`, `tsconfig.base.json`, `biome.json`, `vitest.config.ts`, `.gitignore`, 빈 `packages/shared` 1개로 `bun run lint/typecheck/test` 동작 확인(샘플 테스트 1개).
-- [ ] **T2 shared env** — `env.schema.ts`, `env.ts`, `env.test.ts`, `.env.example`. 테스트: 정상 파싱 / `DATABASE_URL` 누락 시 throw / URL 형식 오류 시 throw / 에러 메시지에 값이 포함되지 않음.
-- [ ] **T3 db 패키지 + 로컬 DB** — `docker-compose.yml`, `packages/db`(schema, client, drizzle.config), 첫 마이그레이션 생성·커밋, `pingSql` 단위 테스트(닫힌 포트·응답 없는 TCP 서버에서 throw 없이 false, 타임아웃 준수 — 실제 DB 불필요). `client.ts` 는 server-only 라 순수 로직을 `ping.ts` 로 분리했다.
-- [ ] **T4 web 앱 + health** — `apps/web` Next.js(App Router, strict, `src/` 사용), `transpilePackages`, 루트 env 로딩, `/api/health`, `route.test.ts`(`pingDb`를 vi.mock 해 200/503 두 경우 검증).
+- [x] **T1 모노레포 골격 + 도구** — 루트 `package.json`(workspaces, 스크립트), `bunfig.toml`, `tsconfig.base.json`, `biome.json`, `vitest.config.ts`, `.gitignore`, 빈 `packages/shared` 1개로 `bun run lint/typecheck/test` 동작 확인(샘플 테스트 1개).
+- [x] **T2 shared env** — `env.schema.ts`, `env.ts`, `env.test.ts`, `.env.example`. 테스트: 정상 파싱 / `DATABASE_URL` 누락 시 throw / URL 형식 오류 시 throw / 에러 메시지에 값이 포함되지 않음.
+- [x] **T3 db 패키지 + 로컬 DB** — `docker-compose.yml`, `packages/db`(schema, client, drizzle.config), 첫 마이그레이션 생성·커밋, `pingSql` 단위 테스트(닫힌 포트·응답 없는 TCP 서버에서 throw 없이 false, 타임아웃 준수 — 실제 DB 불필요). `client.ts` 는 server-only 라 순수 로직을 `ping.ts` 로 분리했다.
+- [x] **T4 web 앱 + health** — `apps/web` Next.js(App Router, strict, `src/` 사용), `transpilePackages`, 루트 env 로딩, `/api/health`, `route.test.ts`(`pingDb`를 vi.mock 해 200/503 두 경우 검증).
 
 ## 완료 기준 (qa가 그대로 실행)
 
@@ -167,16 +167,16 @@ bun run db:up                   # docker compose ps 에서 db 가 healthy 될 �
 bun run db:migrate
 ```
 
-- [ ] **AC1 헬스체크 정상**: 별도 터미널 `bun run dev` 후 `curl -s -w '\n%{http_code}' localhost:3000/api/health` → 본문 `{"status":"ok","db":"ok"}`, 상태코드 `200`.
-- [ ] **AC2 DB 장애 시**: `docker compose stop db` 후 같은 curl → 본문 `{"status":"degraded","db":"error"}`, 상태코드 `503`, 응답 시간 3초 이내(`-w '%{time_total}'`), 본문에 `postgres://`·비밀번호 문자열 없음. 확인 후 `docker compose start db`.
-- [ ] **AC3 lint**: `bun run lint` exit code 0, 출력에 error 0개.
-- [ ] **AC4 typecheck**: `bun run typecheck` exit code 0.
-- [ ] **AC5 test**: `bun run test` exit code 0, 최소 테스트 6개 통과(env 4 + health 2), env "필수 변수 누락 시 에러" 케이스 포함. (`bun test` 아님)
-- [ ] **AC6 마이그레이션**: `docker compose --env-file .env.local exec db psql -U jarvis -d jarvis -c '\d users'` 출력에 `id`(uuid), `created_at`(timestamp with time zone) 컬럼 존재. `bun run db:migrate` 재실행 시 exit 0(멱등).
-- [ ] **AC7 env 즉시 실패**: `DATABASE_URL= bun run dev` 실행 후 `curl localhost:3000/api/health` → 서버 로그에 `DATABASE_URL` 키 이름이 포함된 검증 에러, 200 응답 아님.
-- [ ] **AC8 빌드 + 번들 안전**: `bun run build` exit 0. `grep -r "DATABASE_URL\|postgres://" apps/web/.next/static` 결과 0줄.
-- [ ] **AC9 비밀값 관리**: `git check-ignore .env.local` exit 0. `git ls-files | grep -E '(^|/)\.env($|\.local)'` 결과 0줄. `.env.example`에는 키와 로컬 전용 예시값만(실제 API 키 없음).
-- [ ] **AC10 버전 고정**: 모든 워크스페이스 `package.json`의 의존성 버전에 `^`·`~` 없음(`grep -rE '"[\^~][0-9]' --include=package.json apps packages package.json` 0줄). `bun.lock` 존재.
+- [x] **AC1 헬스체크 정상**: 별도 터미널 `bun run dev` 후 `curl -s -w '\n%{http_code}' localhost:3000/api/health` → 본문 `{"status":"ok","db":"ok"}`, 상태코드 `200`.
+- [x] **AC2 DB 장애 시**: `docker compose stop db` 후 같은 curl → 본문 `{"status":"degraded","db":"error"}`, 상태코드 `503`, 응답 시간 3초 이내(`-w '%{time_total}'`), 본문에 `postgres://`·비밀번호 문자열 없음. 확인 후 `docker compose start db`.
+- [x] **AC3 lint**: `bun run lint` exit code 0, 출력에 error 0개.
+- [x] **AC4 typecheck**: `bun run typecheck` exit code 0.
+- [x] **AC5 test**: `bun run test` exit code 0, 최소 테스트 6개 통과(env 4 + health 2), env "필수 변수 누락 시 에러" 케이스 포함. (`bun test` 아님)
+- [x] **AC6 마이그레이션**: `docker compose --env-file .env.local exec db psql -U jarvis -d jarvis -c '\d users'` 출력에 `id`(uuid), `created_at`(timestamp with time zone) 컬럼 존재. `bun run db:migrate` 재실행 시 exit 0(멱등).
+- [x] **AC7 env 즉시 실패**: `DATABASE_URL= bun run dev` 실행 후 `curl localhost:3000/api/health` → 서버 로그에 `DATABASE_URL` 키 이름이 포함된 검증 에러, 200 응답 아님.
+- [x] **AC8 빌드 + 번들 안전**: `bun run build` exit 0. `grep -r "DATABASE_URL\|postgres://" apps/web/.next/static` 결과 0줄.
+- [x] **AC9 비밀값 관리**: `git check-ignore .env.local` exit 0. `git ls-files | grep -E '(^|/)\.env($|\.local)'` 결과 0줄. `.env.example`에는 키와 로컬 전용 예시값만(실제 API 키 없음).
+- [x] **AC10 버전 고정**: 모든 워크스페이스 `package.json`의 의존성 버전에 `^`·`~` 없음(`grep -rE '"[\^~][0-9]' --include=package.json apps packages package.json` 0줄). `bun.lock` 존재.
 
 ## 리스크 / 안전 고려사항
 
@@ -185,6 +185,8 @@ bun run db:migrate
 - **server-only와 테스트**: `server-only`는 Vitest(Node 조건)에서 import 시 throw할 수 있다. 그래서 순수 로직(`env.schema.ts`)을 분리해 테스트하고, 필요하면 `vitest.config.ts`에서 `server-only`를 빈 모듈로 alias한다.
 - **비밀값**: `.gitignore`에 `.env`, `.env*.local`, `.next/`, `node_modules/`, `*.log` 포함. env 검증 에러와 health 응답·로그에 값(특히 연결 문자열) 출력 금지. compose의 DB 비밀번호는 로컬 전용임을 명시하고 원격 DB에 재사용하지 않는다.
 - **클라이언트 번들 유입**: `@jarvis/shared` 루트 export에 env를 넣지 않아 클라이언트 컴포넌트가 실수로 가져오지 못하게 한다(+ server-only 이중 방어). AC8로 검증.
+- **빌드 시 env 필요**: `next build` 의 "Collecting page data" 단계가 `/api/health` 모듈을 평가하므로 `DATABASE_URL` 이 없으면 빌드가 `EnvValidationError` 로 실패한다(T4에서 확인). **2026-12-17 사용자 결정: 즉시 실패로 유지.** 배포 대상(Q8)과 상관없이 빌드 환경에도 `DATABASE_URL` 을 주입해야 한다.
+- **Next 생성 파일**: `next-env.d.ts` 는 `.next/types` 를 참조해 클린 클론 typecheck 를 깨뜨리므로 gitignore. `apps/web/AGENTS.md` 는 `next dev` 가 재생성하는 파일이라 커밋해 트리를 깨끗하게 유지한다. 단 업그레이드 지시 블록은 Q7·프롬프트 인젝션 원칙과 맞지 않아 `experimental.agentUpgrade: false` 로 끄고, Next 문서 참고 안내(rules 블록)만 남긴다.
 - **포트 충돌**: 로컬에 다른 PostgreSQL이 5432를 쓰면 compose 기동 실패. 사전 조건에 명시, 필요 시 Q4대로 포트 변경.
 - **되돌리기 어려운 동작**: `docker compose down -v`는 로컬 DB 볼륨을 삭제한다. 스크립트에 넣지 않고, 문서에도 수동 실행 시 데이터 삭제 경고를 붙인다. 0단계에는 그 외 삭제·전송·결제·PC 조작 없음.
 
@@ -193,7 +195,7 @@ bun run db:migrate
 0단계 구현 전 결정 — **2026-12-17 사용자 승인: Q1~Q7 모두 추천안대로 확정**
 
 - **Q1 테스트 명령 표기**: CLAUDE.md "자주 쓰는 명령"의 `bun test`를 `bun run test`로 고칠까? → 추천: 고친다(architect는 docs만 수정 가능하므로 메인 세션이 CLAUDE.md 수정). `typecheck`, `db:up`도 목록에 추가.
-- **Q2 `.env.local` 위치**: 루트 1개 vs 앱/패키지별 → 추천: 루트 1개 + `loadEnvConfig`로 공유(중복·불일치 방지).
+- **Q2 `.env.local` 위치**: 루트 1개 vs 앱/패키지별 → 추천: 루트 1개 + `loadEnvConfig`로 공유(중복·불일치 방지). → T4에서 `process.loadEnvFile` 로 변경(Next 의 env 캐시 때문).
 - **Q3 DB 이미지**: `postgres:16-alpine` vs `pgvector/pgvector:pg16` → 추천: 지금부터 `pgvector/pgvector:pg16`(PostgreSQL 16 동일, 6단계에서 이미지·볼륨 교체 불필요). 확장 생성(`CREATE EXTENSION vector`)은 6단계에서.
 - **Q4 로컬 DB 포트**: 5432 그대로 vs 충돌 회피용 5433 → 추천: 5432 기본, 충돌 시 `.env.local`의 `DATABASE_URL`과 compose 포트만 변경.
 - **Q5 users 테이블 범위**: 0단계에서 `id, created_at`만 둘지 → 추천: 그렇다. 1단계에서 단일 사용자 시드(`db:seed`) 또는 고정 UUID 방식 결정.

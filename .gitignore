@@ -10,6 +10,8 @@ node_modules/
 out/
 dist/
 *.tsbuildinfo
+# next dev/build 가 생성(.next/types 를 참조하므로 클린 클론 typecheck 를 깨뜨림)
+next-env.d.ts
 
 # logs
 *.log
