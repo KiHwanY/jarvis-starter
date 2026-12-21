@@ -58,6 +58,15 @@
         "zod": "4.6.7",
       },
     },
+    "packages/tools": {
+      "name": "@jarvis/tools",
+      "version": "0.0.0",
+      "dependencies": {
+        "@jarvis/llm": "workspace:*",
+        "@jarvis/shared": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
   },
   "packages": {
     "@anthropic-ai/sdk": ["@anthropic-ai/sdk@1.22.0", "", { "dependencies": { "@opentelemetry/api": "^1.4.1", "json-schema-to-ts": "^3.1.1", "standardwebhooks": ">=1.0.0 <1.4.0" }, "peerDependencies": { "zod": "^3.25.0 || ^4.0.0" }, "optionalPeers": ["zod"], "bin": { "anthropic-ai-sdk": "bin/cli" } }, "sha512-tZtRGKEw0dNh9OSwvsAwwZ18QYmSLfHQEDc4sTWfqpe0LfU5Qk2MUj7FvO9zFA5n+XigfpZOLvy0+44Mobxj5g=="],
@@ -205,6 +214,8 @@
     "@jarvis/llm": ["@jarvis/llm@workspace:packages/llm"],
 
     "@jarvis/shared": ["@jarvis/shared@workspace:packages/shared"],
+
+    "@jarvis/tools": ["@jarvis/tools@workspace:packages/tools"],
 
     "@jarvis/web": ["@jarvis/web@workspace:apps/web"],
 

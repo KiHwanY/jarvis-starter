@@ -9,6 +9,7 @@ export {
   type NewMessage,
 } from "./conversations";
 export { kstDay } from "./kst-day";
+export { insertMemo } from "./memos";
 export * from "./schema";
 export {
   addTokens,

@@ -15,7 +15,7 @@
 
 ```
 packages/shared/src/env.schema.ts       # 변경: WEB_SEARCH_PROVIDER, TAVILY_API_KEY (+ env.test.ts)
-packages/shared/src/time.ts             # 신규: USER_TIME_ZONE="Asia/Seoul", formatKst(date) (순수, + test)
+packages/shared/src/time.ts             # 신규: USER_TIME_ZONE="Asia/Seoul", toKstIso(date), formatKst(date) (순수, + test, 서브패스 "./time")
 packages/llm/src/types.ts               # 변경: LlmMessage, ToolSpec, ToolCall, LlmEvent 확장
 packages/llm/src/providers/anthropic.ts # 변경: tools/tool_choice 매핑, tool_use 수집, tool_result 재생
 packages/llm/src/providers/fake.ts      # 변경: script 옵션 + 키워드 모드(툴이 주어졌을 때만)
@@ -77,7 +77,8 @@ export interface LlmProvider { readonly name: string;
 
 ```ts
 // packages/tools/src/types.ts
-export interface ToolContext { userId: string; conversationId: string; now(): Date; signal: AbortSignal }
+export interface ToolContext { userId: string; conversationId: string; turnId: string; now(): Date; signal: AbortSignal }
+// turnId: 에이전트 루프 1회마다 전역 유일 값(crypto.randomUUID())을 T4 가 만든다. save_memo 중복 방지 키가 turnId+content 이므로 계약이다.
 export interface Tool<I, O> {
   name: string;                       // /^[a-z][a-z0-9_]{0,63}$/
   description: string;                // LLM 에게 보이는 설명(언제 쓰고 언제 쓰지 말지 포함)
@@ -89,11 +90,17 @@ export interface Tool<I, O> {
   toModelContent(output: O): string;  // LLM 이 볼 문자열
   summarize(input: I, output: O): string; // UI·DB 용 짧은 한국어 요약 (예: "검색 '서울 날씨' · 결과 3건")
 }
-export interface RegisteredTool { name: string; spec: ToolSpec; requiresConfirmation: boolean;
-  run(rawInput: unknown, ctx: ToolContext): Promise<ToolRunResult> }   // 제네릭 제거(any 금지 대응)
+export type ToolRunOutcome =                                             // 등록 툴 내부 결과(타입이 살아 있는 클로저 안에서 Zod 검증)
+  | { kind: "ok"; modelContent: string; summary: string } | { kind: "invalid_input"; paths: string[] } | { kind: "blocked" };
+export interface RegisteredTool { name: string; spec: ToolSpec; requiresConfirmation: boolean; timeoutMs: number;
+  run(rawInput: unknown, ctx: ToolContext): Promise<ToolRunOutcome> }  // 제네릭 제거. runTool 전용, 직접 호출 금지(T4 리뷰 확인).
+                                                                        // requiresConfirmation 이면 run 도 실행 없이 blocked(이중 방어)
 export type ToolRunStatus = "ok" | "error" | "blocked";
-export interface ToolRunResult { status: ToolRunStatus; modelContent: string; summary: string; durationMs: number }
+export type ToolErrorCode = "unknown_tool" | "invalid_input" | "timeout" | "aborted" | "tool_failed" | "too_many_calls" | "confirmation_required";
+export interface ToolRunResult { status: ToolRunStatus; errorCode?: ToolErrorCode; modelContent: string; summary: string; durationMs: number }
 export function defineTool<I, O>(tool: Tool<I, O>): RegisteredTool;
+export function createRegistry(tools: readonly RegisteredTool[]): ToolRegistry;   // 이름 중복이면 throw
+export function toolErrorResult(code: ToolErrorCode, opts?: { paths?: readonly string[]; durationMs?: number }): ToolRunResult; // 루프의 too_many_calls 등
 /** 순서: 이름 조회(unknown_tool) → requiresConfirmation 이면 실행 없이 blocked → Zod 검증(invalid_input, 이슈 path 만)
  *  → timeoutMs 로 abort 연결해 execute → 예외는 tool_failed. 에러 원문·스택은 modelContent·로그에 넣지 않는다. */
 export function runTool(registry: ReadonlyMap<string, RegisteredTool>, call: ToolCall, ctx: ToolContext): Promise<ToolRunResult>;
@@ -170,7 +177,7 @@ POST /api/chat → runChat (1단계 순서 유지: 404 → reserveRequest(429) �
 ## 작업 분할 (각 작업은 반나절 이내)
 
 - [x] **T1 `@jarvis/llm` 툴 호출 확장** — 타입 확장, anthropic 매핑(SDK mock: tools/tool_choice 전달, tool_use → done.toolCalls, providerData 재생 시 thinking 블록 보존, tool 메시지 → tool_result 블록), fake script/키워드 모드 테스트, `streamWithTimeout` 이 tool_call_start 로 첫 토큰 타이머 해제하는 테스트. 기존 1단계 테스트 무수정 통과.
-- [ ] **T2 `@jarvis/tools` 기반 + time·memo** — `types`·`defineTool`·`runTool`(unknown_tool / invalid_input / blocked 시 execute 0회 / timeout / 예외 코드화)·`wrapUntrusted`(태그 위조 이스케이프, 4000자) 테스트, `shared/time.ts`, `get_current_time`(고정 now `2026-12-21T15:30:00Z` → `2026-12-22T00:30:00+09:00`, "(화)"), `save_memo`(insertMemo mock, 공백만 입력 거부, 1001자 거부, 같은 턴 중복 1회 실행). DB: `memos`·enum·`tool_calls` 스키마 + 0003 마이그레이션 + `insertMemo`.
+- [x] **T2 `@jarvis/tools` 기반 + time·memo** — `types`·`defineTool`·`runTool`(unknown_tool / invalid_input / blocked 시 execute 0회 / timeout / 예외 코드화)·`wrapUntrusted`(태그 위조 이스케이프, 4000자) 테스트, `shared/time.ts`, `get_current_time`(고정 now `2026-12-21T15:30:00Z` → `2026-12-22T00:30:00+09:00`, "(화)"), `save_memo`(insertMemo mock, 공백만 입력 거부, 1001자 거부, 같은 턴 중복 1회 실행). DB: `memos`·enum·`tool_calls` 스키마 + 0003 마이그레이션 + `insertMemo`.
 - [ ] **T3 `web_search` + 검색 공급자 + env** — env 키 2개와 테스트(tavily 인데 키 없음 → `TAVILY_API_KEY` 이름만, production fake 거부), `SearchClient` tavily(fetch mock: 요청 헤더에 Bearer, 비-2xx/스키마 불일치 → 코드만, abort 전파)·fake, `web_search` 툴(절단, 비-http URL 제거, untrusted 래핑), `search-provider.ts`, `.env.example` 키 이름 추가.
 - [ ] **T4 에이전트 루프 + UI** — `agent-loop.ts`(deps mock 테스트: 메모 턴 = provider 2회·reserve 2회·addTokens 2회, 상한 4회와 마지막 toolChoice none, 툴 3개 초과 처리, 루프 도중 429 → error(daily_limit)·assistant 미저장, abort 시 툴 실행 중단), `saveAssistantTurn`·`listToolCalls`, NDJSON tool 이벤트 + 클라이언트 Zod 스키마, `tool-chip.tsx`, `/chat/[id]` 칩 복원, 시스템 프롬프트 개정.
   - T1 리뷰 메모: Anthropic 은 providerData 안의 모든 `tool_use` id 에 대응하는 `tool_result` 를 요구한다. too_many_calls 로 건너뛴 호출에도 error 결과를 넣는다. `results` 가 빈 `role:"tool"` 메시지는 보내지 않는다(빈 user content → 400).

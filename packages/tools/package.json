@@ -1,0 +1,17 @@
+{
+  "name": "@jarvis/tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@jarvis/llm": "workspace:*",
+    "@jarvis/shared": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

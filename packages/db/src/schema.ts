@@ -1,7 +1,10 @@
+import { sql } from "drizzle-orm";
 import {
+  check,
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -79,9 +82,63 @@ export const llmUsageDaily = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.day] })],
 );
 
+export const memos = pgTable(
+  "memos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    // 대화가 지워져도 메모는 남긴다.
+    conversationId: uuid("conversation_id").references(() => conversations.id, {
+      onDelete: "set null",
+    }),
+    content: text("content").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("memos_user_created_idx").on(t.userId, t.createdAt.desc()),
+    check(
+      "memos_content_length",
+      sql`char_length(${t.content}) between 1 and 1000`,
+    ),
+  ],
+);
+
+export const toolCallStatus = pgEnum("tool_call_status", [
+  "ok",
+  "error",
+  "blocked",
+]);
+
+/** assistant 메시지별 툴 실행 기록. 출력 원문(검색 결과 등)은 저장하지 않는다(Q5). */
+export const toolCalls = pgTable(
+  "tool_calls",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    name: text("name").notNull(),
+    status: toolCallStatus("status").notNull(),
+    input: jsonb("input").notNull(),
+    summary: text("summary").notNull(),
+    durationMs: integer("duration_ms").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("tool_calls_message_seq_idx").on(t.messageId, t.seq)],
+);
+
 export type Conversation = typeof conversations.$inferSelect;
 export type StoredMessage = typeof messages.$inferSelect;
 export type ConversationSummary = Pick<
   Conversation,
   "id" | "title" | "updatedAt"
 >;
+export type Memo = typeof memos.$inferSelect;
+export type StoredToolCall = typeof toolCalls.$inferSelect;
