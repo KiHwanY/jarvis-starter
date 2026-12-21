@@ -159,11 +159,11 @@ ChatView(fetch POST /api/chat, body {conversationId?, message})
 사전 조건: 0단계 사전 조건 + `cp .env.example .env.local` 후 `LLM_PROVIDER=fake`(예시 기본값). `bun install && bun run db:up && bun run db:migrate`. 별도 터미널 `bun run dev`.
 비용 표시: **[키 필요]** 항목만 실제 LLM 호출(소형 모델 기준 전체 10회 미만, 추정 $0.05 미만). 나머지는 fake 로 키·비용 없이 실행.
 
-- [ ] **AC1 첫 토큰 1초 [키 필요]**: `.env.local` 에 `LLM_PROVIDER=anthropic`, 실제 `ANTHROPIC_API_KEY` 설정 후 dev 재시작. `bun scripts/measure-ttft.ts --runs 5` → 각 회차의 "요청 전송 ~ 첫 `delta` 줄 수신" ms 와 중앙값 출력, **중앙값 ≤ 1000ms**면 exit 0(초과 시 exit 1). 측정 기준은 첫 delta 이며 curl `time_starttransfer`(헤더 수신 시각)는 쓰지 않는다. 각 회차는 새 대화, 질문 "한 문장으로 인사해줘". 첫 회차는 워밍업으로 1회 추가 실행 후 버린다.
+- [x] **AC1 첫 토큰 1초 [키 필요]**: `.env.local` 에 `LLM_PROVIDER=anthropic`, 실제 `ANTHROPIC_API_KEY` 설정 후 dev 재시작. `bun scripts/measure-ttft.ts --runs 5` → 각 회차의 "요청 전송 ~ 첫 `delta` 줄 수신" ms 와 중앙값 출력, **중앙값 ≤ 1000ms**면 exit 0(초과 시 exit 1). 측정 기준은 첫 delta 이며 curl `time_starttransfer`(헤더 수신 시각)는 쓰지 않는다. 각 회차는 새 대화, 질문 "한 문장으로 인사해줘". 첫 회차는 워밍업으로 1회 추가 실행 후 버린다.
 - [x] **AC2 스트리밍 형식(fake)**: `curl -sN -X POST localhost:3000/api/chat -H 'content-type: application/json' -d '{"message":"안녕"}'` → 첫 줄 `{"type":"meta","conversationId":"<uuid>"}`, `delta` 줄 2개 이상, 마지막 줄 `{"type":"done"}`. 헤더 `content-type: application/x-ndjson` 포함(`-i` 로 확인).
 - [x] **AC3 저장·새로고침 유지(fake)**: AC2 의 conversationId 로 `curl -s localhost:3000/chat/<id> | grep -c '가짜 응답'` ≥ 1, `| grep -c '안녕'` ≥ 1. `docker compose --env-file .env.local exec db psql -U jarvis -d jarvis -tAc "select role, count(*) from messages where conversation_id='<id>' group by role order by role"` → `user|1`, `assistant|1`. `assistant` 행의 `input_tokens`, `output_tokens` 가 NOT NULL.
 - [x] **AC4 이어서 대화(fake)**: 같은 conversationId 로 `{"conversationId":"<id>","message":"두번째"}` 전송 → delta 를 이은 문자열에 `맥락 3개` 포함(user·assistant·user). 존재하지 않는 UUID 로 보내면 404 `{"error":"not_found"}`, `"message":""` 는 400.
-- [ ] **AC5 맥락 기억 [키 필요]**: anthropic 설정에서 새 대화 "내 이름은 민수야" → 같은 대화 "내 이름 뭐야?" → 두 번째 응답 텍스트에 `민수` 포함. 3회 시도 중 3회 성공.
+- [x] **AC5 맥락 기억 [키 필요]**: anthropic 설정에서 새 대화 "내 이름은 민수야" → 같은 대화 "내 이름 뭐야?" → 두 번째 응답 텍스트에 `민수` 포함. 3회 시도 중 3회 성공.
 - [x] **AC6 일일 한도(fake)**: `.env.local` 에 `LLM_DAILY_REQUEST_LIMIT=2` 설정, `psql -c "delete from llm_usage_daily"`(로컬 qa 전용, 사용량 기록만 지움) 후 dev 재시작. 새 대화 요청 3회 → 1·2회 200, 3회째 HTTP 429 + 본문 `"error":"daily_limit_exceeded"` 와 한국어 `message`. 3회째 전후로 `select count(*) from messages` 값 불변. 단위 테스트 "429 시 provider 호출 0회" 통과. 확인 후 한도 값 원복.
 - [x] **AC7 타임아웃**: `bun run test` 에 `streamWithTimeout` 의 첫 토큰 타임아웃·전체 타임아웃 테스트 포함·통과, 타임아웃 시 route 가 `{"type":"error","code":"timeout",...}` 줄을 내보내고 assistant 저장 0회인 테스트 통과.
 - [x] **AC8 키 비노출**: `.env.local` 에 `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY=sk-ant-qa-marker-7f3a9c1e5b2d4086`(가짜, 호출 안 함) 로 `bun run build` exit 0. `grep -r "sk-ant-qa-marker" apps/web/.next/static` 0줄, `grep -rl "ANTHROPIC_API_KEY" apps/web/.next/static` 0줄. 같은 설정으로 dev 실행 후 AC2 curl(업스트림 인증 실패 유도) → 응답과 dev 서버 로그 모두에 `sk-ant-qa-marker` 0회, 응답에 `{"type":"error","code":"upstream"` 포함.
@@ -237,7 +237,8 @@ ChatView(fetch POST /api/chat, body {conversationId?, message})
 ### 검증 상태 (2026-12-17)
 
 - qa 통과: AC2·AC3·AC4·AC6(기존 데이터 삭제 대신 env 로 한도 주입)·AC7·AC8·AC9·AC10·AC11. AC10 의 점진 표시·전송 중 비활성·주소 변경은 메인 세션이 브라우저로 확인.
-- **미검증: AC1(첫 토큰 1초)·AC5(맥락 기억)** — 실제 `ANTHROPIC_API_KEY` 가 필요. 키 설정 후 `bun scripts/measure-ttft.ts --runs 5` 와 AC5 절차로 확인해야 1단계 완료.
+- 2026-12-21 실제 키(`claude-haiku-5-5`, effort low)로 확인: **AC1** 워밍업 984ms 제외, 5회 591/605/585/672/592ms, **중앙값 592ms → PASS**(서버 처리 7~19ms). **AC5** 3/3 성공("민수님이라고 하셨어요." 등). 실제 호출 12회, 3,856 토큰.
+- **1단계 완료 기준 AC1~AC11 전부 통과.**
 
 ### 고정 버전 기록 (구현 후 채움)
 
