@@ -264,3 +264,25 @@
 - 미완료: T2~T4 와 2단계 AC1~AC12.
 
 ---
+## 2026-12-21 18:27 ~ 18:34 (약 7분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 27 files changed, +1604 / -7 |
+| 커밋 | `5c9be1f` |
+
+### 요청
+- T1 qa 통과 후 커밋하고 2단계 T2(툴 기반 + 현재 시간·메모 툴 + DB) 진행.
+
+### 처리 결과
+- 새 패키지 `packages/tools`(`@jarvis/tools`)를 만들었다. `defineTool` 은 툴을 제네릭 없는 등록 형태로 바꾸고 Zod 스키마를 JSON Schema 로 내보낸다. `runTool` 은 이름 조회 → `requiresConfirmation` 차단 → 입력 검증 → 타임아웃·턴 abort 를 건 실행 순서로 돌고, 실패는 오류 코드(입력 오류는 경로만)로만 돌려준다. `wrapUntrusted` 는 외부 데이터를 `<untrusted_data>` 로 감싸며 `<` `>` 이스케이프·제어문자 제거·4000자 절단을 한다.
+- `get_current_time` 은 주입된 시계로 Asia/Seoul 시각을 돌려주고(`packages/shared/src/time.ts` 의 `toKstIso`·`formatKst`), `save_memo` 는 trim 후 1~1000자만 받으며 같은 턴의 같은 내용은 한 번만 저장한다. DB 접근은 `insertMemo` 주입으로 분리해 툴 패키지가 DB 에 의존하지 않게 했다.
+- DB 에 `memos`(CHECK 1~1000자, 대화 삭제 시 SET NULL)·`tool_calls`(메시지 삭제 시 CASCADE, 출력 원문 미저장)·`tool_call_status` enum 을 추가하고 마이그레이션을 `0003_memos_tool_calls.sql` 로 이름을 바꿔 로컬 DB(5433)에 적용했다.
+- 설계와 달라진 점: `ToolContext.turnId` 추가(T4 가 턴마다 `crypto.randomUUID()` 로 만드는 계약), 내부 결과 `ToolRunOutcome` 분리, `errorCode`·`toolErrorResult` 추가. `docs/stages/stage-2.md` 인터페이스 절에 반영했다.
+- reviewer 통과(차단 0). 권장 반영: 등록 툴의 `run` 을 직접 불러도 확인 필요 툴은 실행 없이 `blocked`(이중 방어), abort 리스너 정리, 실패한 메모 저장이 새 항목을 지우던 경합 수정.
+- qa 통과: lint·typecheck, 테스트 126개(T1 대비 +34), `\d memos`·`\d tool_calls` 설계 일치, `db:migrate` 재실행 exit 0, CHECK 제약은 롤백 트랜잭션으로 확인(잔여 데이터 없음), 키 문자열 없음.
+- 미완료: T3(웹 검색·env), T4(에이전트 루프·UI). T4 에서 `transpilePackages` 에 `@jarvis/tools` 추가와 `[tool] <name> <code>` 로그 필요.
+
+---
