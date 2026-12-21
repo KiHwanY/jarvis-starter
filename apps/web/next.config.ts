@@ -11,7 +11,12 @@ if (existsSync(rootEnvFile)) {
 }
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@jarvis/db", "@jarvis/llm", "@jarvis/shared"],
+  transpilePackages: [
+    "@jarvis/db",
+    "@jarvis/llm",
+    "@jarvis/shared",
+    "@jarvis/tools",
+  ],
   experimental: {
     // next dev 가 AGENTS.md 에 "업그레이드 알림을 따르라"는 블록을 쓰지 않게 한다.
     // 업그레이드는 별도 작업으로만 한다(Q7).

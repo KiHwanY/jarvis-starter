@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "./client";
 import {
   type Conversation,
@@ -7,6 +7,7 @@ import {
   conversations,
   messages,
   type StoredMessage,
+  toolCalls,
 } from "./schema";
 
 export type NewMessage = Pick<
@@ -85,4 +86,89 @@ export function addMessage(message: NewMessage): Promise<{ id: string }> {
       .where(eq(conversations.id, message.conversationId));
     return row;
   });
+}
+
+export type ToolCallStatus = "ok" | "error" | "blocked";
+
+export interface ToolCallRecord {
+  seq: number;
+  name: string;
+  status: ToolCallStatus;
+  input: unknown;
+  summary: string;
+  durationMs: number;
+}
+
+export interface AssistantTurn {
+  conversationId: string;
+  content: string;
+  inputTokens: number;
+  outputTokens: number;
+  model: string;
+  toolCalls: readonly ToolCallRecord[];
+}
+
+/** assistant 메시지와 그 턴의 툴 실행 기록을 한 트랜잭션으로 저장하고 대화 updated_at 을 갱신한다. */
+export function saveAssistantTurn(
+  turn: AssistantTurn,
+): Promise<{ id: string }> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(messages)
+      .values({
+        conversationId: turn.conversationId,
+        role: "assistant",
+        content: turn.content,
+        inputTokens: turn.inputTokens,
+        outputTokens: turn.outputTokens,
+        model: turn.model,
+      })
+      .returning({ id: messages.id });
+    if (row === undefined) throw new Error("message insert returned no row");
+    if (turn.toolCalls.length > 0) {
+      await tx.insert(toolCalls).values(
+        turn.toolCalls.map((call) => ({
+          messageId: row.id,
+          seq: call.seq,
+          name: call.name,
+          status: call.status,
+          // jsonb 는 undefined 를 담지 못한다. 모델이 입력을 안 보낸 경우를 null 로 둔다.
+          input: call.input ?? null,
+          summary: call.summary,
+          durationMs: call.durationMs,
+        })),
+      );
+    }
+    await tx
+      .update(conversations)
+      .set({ updatedAt: sql`now()` })
+      .where(eq(conversations.id, turn.conversationId));
+    return row;
+  });
+}
+
+export interface StoredToolCallSummary {
+  messageId: string;
+  seq: number;
+  name: string;
+  status: ToolCallStatus;
+  summary: string;
+}
+
+/** 대화의 툴 실행 기록(화면 복원용). 입력·출력 원문은 돌려주지 않는다. */
+export function listToolCalls(
+  conversationId: string,
+): Promise<StoredToolCallSummary[]> {
+  return db
+    .select({
+      messageId: toolCalls.messageId,
+      seq: toolCalls.seq,
+      name: toolCalls.name,
+      status: toolCalls.status,
+      summary: toolCalls.summary,
+    })
+    .from(toolCalls)
+    .innerJoin(messages, eq(messages.id, toolCalls.messageId))
+    .where(eq(messages.conversationId, conversationId))
+    .orderBy(asc(toolCalls.messageId), asc(toolCalls.seq));
 }

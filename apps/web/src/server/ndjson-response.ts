@@ -6,10 +6,13 @@ const encoder = new TextEncoder();
 export function ndjsonResponse(
   events: AsyncGenerator<ChatStreamEvent>,
 ): Response {
+  // 클라이언트가 끊은 뒤 대기 중이던 next() 가 끝나면 enqueue 가 TypeError 를 낸다. 그 경우는 조용히 끝낸다.
+  let cancelled = false;
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
         const next = await events.next();
+        if (cancelled) return;
         if (next.done) {
           controller.close();
           return;
@@ -24,6 +27,7 @@ export function ndjsonResponse(
       }
     },
     async cancel() {
+      cancelled = true;
       await events.return(undefined);
     },
   });

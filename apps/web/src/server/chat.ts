@@ -2,35 +2,45 @@ import "server-only";
 import {
   buildContext,
   type ChatMessage,
-  LlmError,
-  type LlmEvent,
   type LlmProvider,
   SYSTEM_PROMPT,
-  streamWithTimeout,
 } from "@jarvis/llm";
+import type { ToolRegistry } from "@jarvis/tools";
 import {
-  CHAT_ERROR_MESSAGES,
-  type ChatErrorCode,
   type ChatRequest,
   type ChatStreamEvent,
+  chatErrorEvent,
   DAILY_LIMIT_MESSAGE,
 } from "../lib/chat-types";
+import {
+  type AgentLoopResult,
+  runAgentLoop,
+  type ToolCallLog,
+} from "./agent-loop";
 
 /** runChat 이 쓰는 외부 의존성. 테스트에서는 mock 으로 바꾼다. */
 export interface ChatDeps {
   userId: string;
   limits: { requests: number; tokens: number };
   getProvider(): LlmProvider;
+  getTools(): ToolRegistry;
+  /** 턴마다 전역 유일 id(crypto.randomUUID). */
+  newTurnId(): string;
   getConversation(userId: string, id: string): Promise<{ id: string } | null>;
   createConversation(userId: string, title: string): Promise<{ id: string }>;
   listMessages(conversationId: string, limit?: number): Promise<ChatMessage[]>;
   addMessage(message: {
     conversationId: string;
-    role: "user" | "assistant";
+    role: "user";
     content: string;
-    inputTokens?: number;
-    outputTokens?: number;
-    model?: string;
+  }): Promise<{ id: string }>;
+  saveAssistantTurn(turn: {
+    conversationId: string;
+    content: string;
+    inputTokens: number;
+    outputTokens: number;
+    model: string;
+    toolCalls: readonly ToolCallLog[];
   }): Promise<{ id: string }>;
   reserveRequest(
     userId: string,
@@ -66,7 +76,8 @@ function titleOf(message: string): string {
 /**
  * 채팅 1회 처리. 스트림 시작 전 오류(404·429)는 JSON 결과로, 그 뒤는 NDJSON 이벤트로 돌려준다.
  * 순서: 대화 확인(404) → 일일 한도 예약(429, 이때는 아무것도 저장하지 않음) → 새 대화 생성 →
- * user 메시지 저장 → 맥락 구성 → LLM 스트림. 완료 시에만 assistant 저장 + 토큰 합산(Q9).
+ * user 메시지 저장 → 맥락 구성 → 에이전트 루프(LLM ↔ 툴, 호출마다 예약·토큰 합산).
+ * 완료 시에만 assistant 메시지 + 툴 기록을 저장한다(Q9). 오류·abort 면 저장하지 않는다.
  */
 export async function runChat(
   input: ChatRequest,
@@ -113,66 +124,59 @@ export async function runChat(
     history.map((m) => ({ role: m.role, content: m.content })),
   );
   const provider = deps.getProvider();
+
+  const tools = deps.getTools();
+  const turnId = deps.newTurnId();
   deps.log(`[chat] pre-llm ${Date.now() - startedAt}ms`);
 
   async function* events(): AsyncGenerator<ChatStreamEvent> {
     yield { type: "meta", conversationId };
-    let text = "";
-    let done: Extract<LlmEvent, { type: "done" }> | undefined;
+    const loop = runAgentLoop(context, signal, {
+      provider,
+      registry: tools,
+      system: SYSTEM_PROMPT,
+      userId: deps.userId,
+      conversationId,
+      turnId,
+      limits: deps.limits,
+      firstReservedAt: reservedAt,
+      reserveRequest: deps.reserveRequest,
+      addTokens: deps.addTokens,
+      now: deps.now,
+      log: deps.log,
+      ...(deps.timeouts === undefined ? {} : { timeouts: deps.timeouts }),
+    });
+    let result: AgentLoopResult;
     try {
-      for await (const event of streamWithTimeout(provider, context, {
-        system: SYSTEM_PROMPT,
-        signal,
-        ...deps.timeouts,
-      })) {
-        if (event.type === "delta") {
-          text += event.text;
-          yield { type: "delta", text: event.text };
-        } else if (event.type === "done") {
-          // 툴은 아직 넘기지 않으므로 tool_call_start 는 오지 않는다(T4 에이전트 루프에서 처리).
-          done = event;
-        }
-      }
+      // yield* 는 클라이언트가 끊을 때의 return() 을 루프까지 전달해 정리(finally)를 보장한다.
+      // LLM 요청을 바로 끊는 것은 signal(req.signal) 전파다.
+      result = yield* loop;
     } catch (error) {
-      const code = error instanceof LlmError ? error.code : "upstream";
-      deps.log(`[chat] llm error code=${code}`);
-      if (code === "aborted") return; // 클라이언트가 끊었다. 보낼 곳이 없다.
-      yield errorEvent(code);
-      return;
-    }
-    if (done === undefined) {
-      deps.log("[chat] llm error code=upstream (no done event)");
-      yield errorEvent("upstream");
-      return;
-    }
-    try {
-      await deps.addMessage({
-        conversationId,
-        role: "assistant",
-        content: text,
-        inputTokens: done.usage.inputTokens,
-        outputTokens: done.usage.outputTokens,
-        model: done.model,
-      });
-      // 예약한 날짜에 합산한다(자정을 넘긴 요청 대비).
-      await deps.addTokens(
-        deps.userId,
-        done.usage.inputTokens + done.usage.outputTokens,
-        reservedAt,
+      deps.log(
+        `[chat] loop failed: ${error instanceof Error ? error.name : "unknown"}`,
       );
+      yield chatErrorEvent("upstream");
+      return;
+    }
+    if (result === null) return; // 오류 이벤트는 루프가 이미 냈다(abort 면 보낼 곳이 없음).
+    try {
+      await deps.saveAssistantTurn({
+        conversationId,
+        content: result.text,
+        inputTokens: result.inputTokens,
+        outputTokens: result.outputTokens,
+        model: result.model,
+        toolCalls: result.toolCalls,
+      });
     } catch (error) {
       deps.log(
         `[chat] persist failed: ${error instanceof Error ? error.name : "unknown"}`,
       );
-      yield errorEvent("upstream");
+      yield chatErrorEvent("upstream");
       return;
     }
     yield { type: "done" };
   }
 
   return { type: "stream", conversationId, events: events() };
-}
-
-function errorEvent(code: ChatErrorCode): ChatStreamEvent {
-  return { type: "error", code, message: CHAT_ERROR_MESSAGES[code] };
 }

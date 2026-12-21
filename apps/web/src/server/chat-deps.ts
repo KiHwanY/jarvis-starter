@@ -1,18 +1,41 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import {
   addMessage,
   addTokens,
   createConversation,
   getConversation,
   getCurrentUserId,
+  insertMemo,
   listMessages,
   reserveRequest,
+  saveAssistantTurn,
 } from "@jarvis/db";
 import { getProvider } from "@jarvis/llm/provider";
 import { env } from "@jarvis/shared/env";
+import {
+  createRegistry,
+  createSaveMemoTool,
+  createWebSearchTool,
+  getCurrentTimeTool,
+  type ToolRegistry,
+} from "@jarvis/tools";
+import { getSearchClient } from "@jarvis/tools/search-provider";
 import type { ChatDeps } from "./chat";
 
-/** 실제 DB·LLM 으로 연결된 runChat 의존성. */
+let registry: ToolRegistry | undefined;
+
+/** 툴 레지스트리는 1회 만든다. 검색 클라이언트(키)는 web_search 실행 시점에 얻는다. */
+function getTools(): ToolRegistry {
+  registry ??= createRegistry([
+    getCurrentTimeTool,
+    createSaveMemoTool({ insertMemo }),
+    createWebSearchTool({ getClient: getSearchClient }),
+  ]);
+  return registry;
+}
+
+/** 실제 DB·LLM·툴로 연결된 runChat 의존성. */
 export function createChatDeps(): ChatDeps {
   return {
     userId: getCurrentUserId(),
@@ -21,10 +44,13 @@ export function createChatDeps(): ChatDeps {
       tokens: env.LLM_DAILY_TOKEN_LIMIT,
     },
     getProvider,
+    getTools,
+    newTurnId: randomUUID,
     getConversation,
     createConversation,
     listMessages,
     addMessage,
+    saveAssistantTurn,
     reserveRequest,
     addTokens,
     now: () => new Date(),

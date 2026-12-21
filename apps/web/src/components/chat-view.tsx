@@ -5,11 +5,14 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { createNdjsonParser } from "../lib/ndjson";
 import styles from "./chat-view.module.css";
+import { ToolChip, type ToolChipData } from "./tool-chip";
 
 export interface ChatViewMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  /** assistant 답에 쓰인 툴 실행 표시(답 위에 칩으로). */
+  tools?: ToolChipData[];
 }
 
 interface ChatViewProps {
@@ -69,9 +72,32 @@ export function ChatView({
     );
   }
 
+  /** 같은 id 의 칩은 상태만 바꾸고(running → ok 등), 처음 보는 id 면 추가한다. */
+  function upsertTool(assistantId: string, tool: ToolChipData) {
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== assistantId) return m;
+        const tools = m.tools ?? [];
+        const exists = tools.some((t) => t.id === tool.id);
+        return {
+          ...m,
+          tools: exists
+            ? tools.map((t) => (t.id === tool.id ? tool : t))
+            : [...tools, tool],
+        };
+      }),
+    );
+  }
+
+  /** 글도 칩도 없는 빈 말풍선을 지운다. 칩이 있으면 무슨 일이 있었는지 보이도록 남긴다. */
   function removeIfEmpty(assistantId: string) {
     setMessages((prev) =>
-      prev.filter((m) => m.id !== assistantId || m.content !== ""),
+      prev.filter(
+        (m) =>
+          m.id !== assistantId ||
+          m.content !== "" ||
+          (m.tools?.length ?? 0) > 0,
+      ),
     );
   }
 
@@ -129,6 +155,13 @@ export function ChatView({
             }
           } else if (ev.type === "delta") {
             appendToAssistant(assistantId, ev.text);
+          } else if (ev.type === "tool") {
+            upsertTool(assistantId, {
+              id: ev.id,
+              name: ev.name,
+              status: ev.status,
+              ...(ev.summary === undefined ? {} : { summary: ev.summary }),
+            });
           } else if (ev.type === "done") {
             terminal = "done";
           } else {
@@ -168,6 +201,13 @@ export function ChatView({
             key={m.id}
             className={m.role === "user" ? styles.user : styles.assistant}
           >
+            {m.tools !== undefined && m.tools.length > 0 && (
+              <div className={styles.tools}>
+                {m.tools.map((t) => (
+                  <ToolChip key={t.id} tool={t} />
+                ))}
+              </div>
+            )}
             {/* LLM 출력은 텍스트 노드로만 렌더링한다(HTML 미해석). */}
             {m.content === "" && pending ? "…" : m.content}
           </li>

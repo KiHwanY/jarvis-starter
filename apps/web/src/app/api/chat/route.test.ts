@@ -1,4 +1,5 @@
 import { createFakeProvider, type LlmProvider } from "@jarvis/llm";
+import { createRegistry } from "@jarvis/tools";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatDeps } from "../../../server/chat";
 
@@ -19,10 +20,13 @@ function deps(
     userId: "u",
     limits: { requests: 10, tokens: 1000 },
     getProvider: () => provider,
+    getTools: () => createRegistry([]),
+    newTurnId: () => "turn-1",
     getConversation: async () => null,
     createConversation: async () => ({ id: CONV_ID }),
     listMessages: async () => [{ role: "user", content: "안녕" }],
     addMessage: vi.fn(async () => ({ id: "m" })),
+    saveAssistantTurn: vi.fn(async () => ({ id: "a" })),
     reserveRequest: async () => ({ ok: true }),
     addTokens: async () => {},
     now: () => new Date(),

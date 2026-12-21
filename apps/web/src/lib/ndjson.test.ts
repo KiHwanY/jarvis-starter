@@ -50,3 +50,43 @@ describe("createNdjsonParser", () => {
     expect(p.flush()).toEqual([]);
   });
 });
+
+describe("tool events", () => {
+  it("accepts running and finished tool lines", () => {
+    const p = createNdjsonParser();
+    expect(
+      p.push(
+        '{"type":"tool","id":"c1","name":"save_memo","status":"running"}\n' +
+          '{"type":"tool","id":"c1","name":"save_memo","status":"ok","summary":"메모 저장 · 우유"}\n',
+      ),
+    ).toEqual([
+      { type: "tool", id: "c1", name: "save_memo", status: "running" },
+      {
+        type: "tool",
+        id: "c1",
+        name: "save_memo",
+        status: "ok",
+        summary: "메모 저장 · 우유",
+      },
+    ]);
+  });
+
+  it("drops tool lines with an unknown status or an oversized summary", () => {
+    const p = createNdjsonParser();
+    const long = "가".repeat(501);
+    expect(
+      p.push(
+        '{"type":"tool","id":"c1","name":"x","status":"bogus"}\n' +
+          `{"type":"tool","id":"c1","name":"x","status":"ok","summary":"${long}"}\n` +
+          '{"type":"done"}\n',
+      ),
+    ).toEqual([{ type: "done" }]);
+  });
+
+  it("accepts the daily_limit error code", () => {
+    const p = createNdjsonParser();
+    expect(
+      p.push('{"type":"error","code":"daily_limit","message":"m"}\n'),
+    ).toEqual([{ type: "error", code: "daily_limit", message: "m" }]);
+  });
+});

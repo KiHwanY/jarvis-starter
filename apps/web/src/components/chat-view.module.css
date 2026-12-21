@@ -69,3 +69,12 @@
   background: #9bb8e8;
   cursor: default;
 }
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.tools:last-child {
+  margin-bottom: 0;
+}

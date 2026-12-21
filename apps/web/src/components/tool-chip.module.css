@@ -1,0 +1,21 @@
+.chip {
+  display: inline-block;
+  font-size: 0.85em;
+  line-height: 1.4;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #c7d2e0;
+  background: #fff;
+  color: #3c4a5c;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.chip[data-status="running"] {
+  color: #6b7785;
+  border-style: dashed;
+}
+.chip[data-status="error"],
+.chip[data-status="blocked"] {
+  border-color: #e0b4b0;
+  color: #8c1d18;
+}

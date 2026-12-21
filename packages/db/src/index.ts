@@ -1,12 +1,18 @@
 export { db, pingDb } from "./client";
 export { DEFAULT_USER_ID, getCurrentUserId } from "./constants";
 export {
+  type AssistantTurn,
   addMessage,
   createConversation,
   getConversation,
   listConversations,
   listMessages,
+  listToolCalls,
   type NewMessage,
+  type StoredToolCallSummary,
+  saveAssistantTurn,
+  type ToolCallRecord,
+  type ToolCallStatus,
 } from "./conversations";
 export { kstDay } from "./kst-day";
 export { insertMemo } from "./memos";

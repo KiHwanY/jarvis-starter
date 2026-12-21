@@ -4,6 +4,7 @@ import {
   LlmError,
   type LlmProvider,
 } from "@jarvis/llm";
+import { createRegistry, createSaveMemoTool } from "@jarvis/tools";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatStreamEvent } from "../lib/chat-types";
 import { type ChatDeps, type ChatResult, runChat } from "./chat";
@@ -16,11 +17,17 @@ function makeDeps(overrides: Partial<ChatDeps> = {}) {
     userId: "user-1",
     limits: { requests: 10, tokens: 1000 },
     getProvider: () => createFakeProvider({ delayMs: 0 }),
+    getTools: () => createRegistry([]),
+    newTurnId: () => "turn-1",
     getConversation: vi.fn(async () => ({ id: CONV_ID })),
     createConversation: vi.fn(async () => ({ id: CONV_ID })),
     listMessages: vi.fn(async () => [...stored]),
     addMessage: vi.fn(async (m) => {
       stored.push({ role: m.role, content: m.content });
+      return { id: `m${stored.length}` };
+    }),
+    saveAssistantTurn: vi.fn(async (t) => {
+      stored.push({ role: "assistant", content: t.content });
       return { id: `m${stored.length}` };
     }),
     reserveRequest: vi.fn(async () => ({ ok: true as const })),
@@ -62,15 +69,16 @@ describe("runChat", () => {
     const saved = vi.mocked(deps.addMessage).mock.calls.map(([m]) => m);
     expect(saved).toEqual([
       { conversationId: CONV_ID, role: "user", content: "안녕" },
-      {
-        conversationId: CONV_ID,
-        role: "assistant",
-        content: text,
-        inputTokens: 10,
-        outputTokens: 10,
-        model: "fake",
-      },
     ]);
+    expect(deps.saveAssistantTurn).toHaveBeenCalledTimes(1);
+    expect(deps.saveAssistantTurn).toHaveBeenCalledWith({
+      conversationId: CONV_ID,
+      content: text,
+      inputTokens: 10,
+      outputTokens: 10,
+      model: "fake",
+      toolCalls: [],
+    });
     // 예약 시각을 그대로 넘겨 같은 KST 날짜에 합산한다
     expect(deps.addTokens).toHaveBeenCalledWith(
       "user-1",
@@ -151,6 +159,7 @@ describe("runChat", () => {
     expect(evs.at(-1)).toMatchObject({ type: "error", code: "timeout" });
     const roles = vi.mocked(deps.addMessage).mock.calls.map(([m]) => m.role);
     expect(roles).toEqual(["user"]);
+    expect(deps.saveAssistantTurn).not.toHaveBeenCalled();
     expect(deps.addTokens).not.toHaveBeenCalled();
   });
 
@@ -209,6 +218,106 @@ describe("runChat", () => {
     expect(vi.mocked(deps.addMessage).mock.calls.map(([m]) => m.role)).toEqual([
       "user",
     ]);
+    expect(deps.saveAssistantTurn).not.toHaveBeenCalled();
     expect(deps.addTokens).not.toHaveBeenCalled();
+  });
+
+  it("AC1/AC5 (unit): '우유 사기 메모해줘' saves a memo, streams tool events and saves the turn with its tool call", async () => {
+    const insertMemo = vi.fn(async () => ({
+      id: "memo-1",
+      createdAt: new Date("2026-12-17T14:59:59Z"),
+    }));
+    const { deps } = makeDeps({
+      getTools: () => createRegistry([createSaveMemoTool({ insertMemo })]),
+    });
+    const evs = await events(
+      await runChat({ message: "우유 사기 메모해줘" }, signal(), deps),
+    );
+    expect(
+      evs.map((e) => (e.type === "tool" ? `tool:${e.status}` : e.type)),
+    ).toEqual(
+      expect.arrayContaining([
+        "meta",
+        "tool:running",
+        "tool:ok",
+        "delta",
+        "done",
+      ]),
+    );
+    expect(evs[0]?.type).toBe("meta");
+    expect(evs[1]).toMatchObject({
+      type: "tool",
+      status: "running",
+      name: "save_memo",
+    });
+    expect(evs[2]).toMatchObject({
+      type: "tool",
+      status: "ok",
+      name: "save_memo",
+    });
+    expect(evs.at(-1)).toEqual({ type: "done" });
+    expect(insertMemo).toHaveBeenCalledWith({
+      userId: "user-1",
+      conversationId: CONV_ID,
+      content: "우유 사기",
+    });
+    expect(deps.reserveRequest).toHaveBeenCalledTimes(2);
+    expect(
+      vi.mocked(deps.addTokens).mock.calls.reduce((sum, [, n]) => sum + n, 0),
+    ).toBe(40);
+    expect(deps.saveAssistantTurn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inputTokens: 20,
+        outputTokens: 20,
+        toolCalls: [
+          expect.objectContaining({
+            seq: 0,
+            name: "save_memo",
+            status: "ok",
+            summary: "메모 저장 · 우유 사기",
+          }),
+        ],
+      }),
+    );
+  });
+
+  it("a message without tool keywords behaves like stage 1 even with tools registered", async () => {
+    const { deps } = makeDeps({
+      getTools: () =>
+        createRegistry([createSaveMemoTool({ insertMemo: vi.fn() })]),
+    });
+    const evs = await events(
+      await runChat({ message: "안녕" }, signal(), deps),
+    );
+    expect(evs.some((e) => e.type === "tool")).toBe(false);
+    expect(
+      evs.flatMap((e) => (e.type === "delta" ? [e.text] : [])).join(""),
+    ).toBe("가짜 응답(맥락 1개): 안녕");
+    expect(deps.reserveRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("AC5 (unit): a failed second reserve → error(daily_limit) and saveAssistantTurn is never called", async () => {
+    const reserveRequest = vi
+      .fn<ChatDeps["reserveRequest"]>()
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValue({ ok: false, reason: "requests" });
+    const { deps } = makeDeps({
+      reserveRequest,
+      getTools: () =>
+        createRegistry([
+          createSaveMemoTool({
+            insertMemo: vi.fn(async () => ({
+              id: "m",
+              createdAt: new Date(0),
+            })),
+          }),
+        ]),
+    });
+    const evs = await events(
+      await runChat({ message: "우유 메모해줘" }, signal(), deps),
+    );
+    expect(evs.at(-1)).toMatchObject({ type: "error", code: "daily_limit" });
+    expect(reserveRequest).toHaveBeenCalledTimes(2);
+    expect(deps.saveAssistantTurn).not.toHaveBeenCalled();
   });
 });
