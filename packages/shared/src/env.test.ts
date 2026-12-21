@@ -3,7 +3,12 @@ import { EnvValidationError, parseEnv } from "./env.schema";
 
 const VALID_URL = "postgres://jarvis:s3cret-value@localhost:5432/jarvis";
 const FAKE_KEY = "sk-ant-test-0000000000000000000000";
-const BASE = { DATABASE_URL: VALID_URL, LLM_PROVIDER: "fake" };
+const FAKE_TAVILY_KEY = "tvly-test-00000000000000000000";
+const BASE = {
+  DATABASE_URL: VALID_URL,
+  LLM_PROVIDER: "fake",
+  WEB_SEARCH_PROVIDER: "fake",
+};
 
 function captureError(fn: () => unknown): EnvValidationError {
   try {
@@ -25,6 +30,7 @@ describe("parseEnv", () => {
       LLM_PROVIDER: "fake",
       LLM_DAILY_REQUEST_LIMIT: 200,
       LLM_DAILY_TOKEN_LIMIT: 300_000,
+      WEB_SEARCH_PROVIDER: "fake",
     });
   });
 
@@ -38,7 +44,9 @@ describe("parseEnv", () => {
   });
 
   it("throws naming DATABASE_URL when it is missing", () => {
-    const error = captureError(() => parseEnv({ LLM_PROVIDER: "fake" }));
+    const error = captureError(() =>
+      parseEnv({ LLM_PROVIDER: "fake", WEB_SEARCH_PROVIDER: "fake" }),
+    );
     expect(error.keys).toEqual(["DATABASE_URL"]);
     expect(error.message).toContain("DATABASE_URL");
   });
@@ -93,7 +101,9 @@ describe("parseEnv", () => {
 describe("parseEnv — LLM settings", () => {
   it("requires LLM_PROVIDER (no default)", () => {
     expect(
-      captureError(() => parseEnv({ DATABASE_URL: VALID_URL })).keys,
+      captureError(() =>
+        parseEnv({ DATABASE_URL: VALID_URL, WEB_SEARCH_PROVIDER: "fake" }),
+      ).keys,
     ).toEqual(["LLM_PROVIDER"]);
   });
 
@@ -149,7 +159,14 @@ describe("parseEnv — LLM settings", () => {
 
   it("rejects the fake provider in production", () => {
     expect(
-      captureError(() => parseEnv({ ...BASE, NODE_ENV: "production" })).keys,
+      captureError(() =>
+        parseEnv({
+          ...BASE,
+          NODE_ENV: "production",
+          WEB_SEARCH_PROVIDER: "tavily",
+          TAVILY_API_KEY: FAKE_TAVILY_KEY,
+        }),
+      ).keys,
     ).toEqual(["LLM_PROVIDER"]);
     expect(
       parseEnv({
@@ -157,6 +174,8 @@ describe("parseEnv — LLM settings", () => {
         NODE_ENV: "production",
         LLM_PROVIDER: "anthropic",
         ANTHROPIC_API_KEY: FAKE_KEY,
+        WEB_SEARCH_PROVIDER: "tavily",
+        TAVILY_API_KEY: FAKE_TAVILY_KEY,
       }).LLM_PROVIDER,
     ).toBe("anthropic");
   });
@@ -173,5 +192,65 @@ describe("parseEnv — LLM settings", () => {
       captureError(() => parseEnv({ ...BASE, LLM_DAILY_REQUEST_LIMIT: "0" }))
         .keys,
     ).toEqual(["LLM_DAILY_REQUEST_LIMIT"]);
+  });
+});
+
+describe("parseEnv — web search settings", () => {
+  it("requires WEB_SEARCH_PROVIDER (no default)", () => {
+    expect(
+      captureError(() =>
+        parseEnv({ DATABASE_URL: VALID_URL, LLM_PROVIDER: "fake" }),
+      ).keys,
+    ).toEqual(["WEB_SEARCH_PROVIDER"]);
+    expect(
+      captureError(() => parseEnv({ ...BASE, WEB_SEARCH_PROVIDER: "brave" }))
+        .keys,
+    ).toEqual(["WEB_SEARCH_PROVIDER"]);
+  });
+
+  it("requires TAVILY_API_KEY when WEB_SEARCH_PROVIDER=tavily, naming only the key", () => {
+    for (const TAVILY_API_KEY of [undefined, ""]) {
+      const error = captureError(() =>
+        parseEnv({ ...BASE, WEB_SEARCH_PROVIDER: "tavily", TAVILY_API_KEY }),
+      );
+      expect(error.keys).toEqual(["TAVILY_API_KEY"]);
+      expect(error.message).toContain("TAVILY_API_KEY");
+    }
+  });
+
+  it("never includes the Tavily key value in the error message", () => {
+    const shortKey = "tvly-SHORT";
+    const error = captureError(() =>
+      parseEnv({
+        ...BASE,
+        WEB_SEARCH_PROVIDER: "tavily",
+        TAVILY_API_KEY: shortKey,
+      }),
+    );
+    expect(error.keys).toEqual(["TAVILY_API_KEY"]);
+    expect(error.message).not.toContain(shortKey);
+  });
+
+  it("accepts tavily with a key", () => {
+    const env = parseEnv({
+      ...BASE,
+      WEB_SEARCH_PROVIDER: "tavily",
+      TAVILY_API_KEY: FAKE_TAVILY_KEY,
+    });
+    expect(env.WEB_SEARCH_PROVIDER).toBe("tavily");
+    expect(env.TAVILY_API_KEY).toBe(FAKE_TAVILY_KEY);
+  });
+
+  it("rejects fake search in production", () => {
+    expect(
+      captureError(() =>
+        parseEnv({
+          ...BASE,
+          NODE_ENV: "production",
+          LLM_PROVIDER: "anthropic",
+          ANTHROPIC_API_KEY: FAKE_KEY,
+        }),
+      ).keys,
+    ).toEqual(["WEB_SEARCH_PROVIDER"]);
   });
 });

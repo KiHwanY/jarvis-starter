@@ -8,9 +8,23 @@ export {
   type SavedMemo,
   type SaveMemoDeps,
 } from "./save-memo";
+export { createFakeSearchClient, FAKE_INJECTION_TEXT } from "./search/fake";
+export {
+  type SearchClient,
+  SearchError,
+  type SearchErrorCode,
+  type SearchResult,
+} from "./search/types";
 export * from "./types";
 export {
   DEFAULT_UNTRUSTED_MAX_CHARS,
   UNTRUSTED_NOTICE,
   wrapUntrusted,
 } from "./untrusted";
+export {
+  createWebSearchTool,
+  DEFAULT_SEARCH_RESULTS,
+  MAX_SEARCH_RESULTS,
+  sanitizeResults,
+  type WebSearchDeps,
+} from "./web-search";

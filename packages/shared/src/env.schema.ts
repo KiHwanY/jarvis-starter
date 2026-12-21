@@ -28,6 +28,9 @@ export const serverEnvSchema = z
     LLM_DAILY_TOKEN_LIMIT: emptyAsDefault(
       z.coerce.number().int().positive().default(300_000),
     ),
+    // 2단계 웹 검색. 기본값 없이 명시적으로 선택한다(Q2).
+    WEB_SEARCH_PROVIDER: z.enum(["tavily", "fake"]),
+    TAVILY_API_KEY: optionalNonEmpty(z.string().min(20)),
   })
   .superRefine((env, ctx) => {
     if (
@@ -45,6 +48,23 @@ export const serverEnvSchema = z
         code: "custom",
         path: ["LLM_PROVIDER"],
         message: "fake provider is not allowed in production",
+      });
+    }
+    if (
+      env.WEB_SEARCH_PROVIDER === "tavily" &&
+      env.TAVILY_API_KEY === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["TAVILY_API_KEY"],
+        message: "required when WEB_SEARCH_PROVIDER=tavily",
+      });
+    }
+    if (env.NODE_ENV === "production" && env.WEB_SEARCH_PROVIDER === "fake") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["WEB_SEARCH_PROVIDER"],
+        message: "fake search is not allowed in production",
       });
     }
   });
