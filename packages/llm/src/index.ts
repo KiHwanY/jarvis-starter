@@ -4,6 +4,7 @@ export { SYSTEM_PROMPT } from "./prompts/system";
 export {
   createFakeProvider,
   type FakeProviderOptions,
+  type FakeTurn,
   fakeReply,
 } from "./providers/fake";
 export {

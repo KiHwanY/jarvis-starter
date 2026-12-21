@@ -1,13 +1,13 @@
 import {
-  type ChatMessage,
   LlmError,
   type LlmEvent,
+  type LlmMessage,
   type LlmProvider,
   type StreamChatOptions,
 } from "./types";
 
 export interface StreamWithTimeoutOptions extends StreamChatOptions {
-  /** 첫 delta 까지 허용 시간(ms). 기본 10,000. */
+  /** 첫 delta(또는 tool_call_start) 까지 허용 시간(ms). 기본 10,000. */
   firstTokenMs?: number;
   /** 전체 허용 시간(ms). 기본 60,000. */
   totalMs?: number;
@@ -20,7 +20,7 @@ export interface StreamWithTimeoutOptions extends StreamChatOptions {
  */
 export async function* streamWithTimeout(
   provider: LlmProvider,
-  messages: readonly ChatMessage[],
+  messages: readonly LlmMessage[],
   options: StreamWithTimeoutOptions,
 ): AsyncGenerator<LlmEvent> {
   const {
@@ -67,7 +67,8 @@ export async function* streamWithTimeout(
         finished = true;
         return;
       }
-      if (next.value.type === "delta" && firstTimer !== undefined) {
+      // 툴 호출만 하는 응답은 delta 없이 tool_call_start 로 시작한다. 이것도 첫 토큰으로 본다.
+      if (next.value.type !== "done" && firstTimer !== undefined) {
         clearTimeout(firstTimer);
         firstTimer = undefined;
       }

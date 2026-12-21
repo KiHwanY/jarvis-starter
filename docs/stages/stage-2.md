@@ -169,7 +169,7 @@ POST /api/chat → runChat (1단계 순서 유지: 404 → reserveRequest(429) �
 
 ## 작업 분할 (각 작업은 반나절 이내)
 
-- [ ] **T1 `@jarvis/llm` 툴 호출 확장** — 타입 확장, anthropic 매핑(SDK mock: tools/tool_choice 전달, tool_use → done.toolCalls, providerData 재생 시 thinking 블록 보존, tool 메시지 → tool_result 블록), fake script/키워드 모드 테스트, `streamWithTimeout` 이 tool_call_start 로 첫 토큰 타이머 해제하는 테스트. 기존 1단계 테스트 무수정 통과.
+- [x] **T1 `@jarvis/llm` 툴 호출 확장** — 타입 확장, anthropic 매핑(SDK mock: tools/tool_choice 전달, tool_use → done.toolCalls, providerData 재생 시 thinking 블록 보존, tool 메시지 → tool_result 블록), fake script/키워드 모드 테스트, `streamWithTimeout` 이 tool_call_start 로 첫 토큰 타이머 해제하는 테스트. 기존 1단계 테스트 무수정 통과.
 - [ ] **T2 `@jarvis/tools` 기반 + time·memo** — `types`·`defineTool`·`runTool`(unknown_tool / invalid_input / blocked 시 execute 0회 / timeout / 예외 코드화)·`wrapUntrusted`(태그 위조 이스케이프, 4000자) 테스트, `shared/time.ts`, `get_current_time`(고정 now `2026-12-21T15:30:00Z` → `2026-12-22T00:30:00+09:00`, "(화)"), `save_memo`(insertMemo mock, 공백만 입력 거부, 1001자 거부, 같은 턴 중복 1회 실행). DB: `memos`·enum·`tool_calls` 스키마 + 0003 마이그레이션 + `insertMemo`.
 - [ ] **T3 `web_search` + 검색 공급자 + env** — env 키 2개와 테스트(tavily 인데 키 없음 → `TAVILY_API_KEY` 이름만, production fake 거부), `SearchClient` tavily(fetch mock: 요청 헤더에 Bearer, 비-2xx/스키마 불일치 → 코드만, abort 전파)·fake, `web_search` 툴(절단, 비-http URL 제거, untrusted 래핑), `search-provider.ts`, `.env.example` 키 이름 추가.
 - [ ] **T4 에이전트 루프 + UI** — `agent-loop.ts`(deps mock 테스트: 메모 턴 = provider 2회·reserve 2회·addTokens 2회, 상한 4회와 마지막 toolChoice none, 툴 3개 초과 처리, 루프 도중 429 → error(daily_limit)·assistant 미저장, abort 시 툴 실행 중단), `saveAssistantTurn`·`listToolCalls`, NDJSON tool 이벤트 + 클라이언트 Zod 스키마, `tool-chip.tsx`, `/chat/[id]` 칩 복원, 시스템 프롬프트 개정.

@@ -128,7 +128,8 @@ export async function runChat(
         if (event.type === "delta") {
           text += event.text;
           yield { type: "delta", text: event.text };
-        } else {
+        } else if (event.type === "done") {
+          // 툴은 아직 넘기지 않으므로 tool_call_start 는 오지 않는다(T4 에이전트 루프에서 처리).
           done = event;
         }
       }

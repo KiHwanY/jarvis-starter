@@ -39,6 +39,8 @@ const DONE: LlmEvent = {
   type: "done",
   usage: { inputTokens: 1, outputTokens: 2 },
   model: "m",
+  stopReason: "end",
+  toolCalls: [],
 };
 
 beforeEach(() => {
@@ -110,6 +112,55 @@ describe("streamWithTimeout", () => {
     await expect(pending).rejects.toMatchObject({ code: "timeout" });
     expect(seen.signal?.aborted).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("treats tool_call_start as the first token so a tool-only reply does not time out", async () => {
+    let settled = false;
+    const pending = collect(
+      streamWithTimeout(
+        scripted([{ type: "tool_call_start", id: "c1", name: "t" }, "hang"]),
+        MESSAGES,
+        {
+          system: "s",
+          signal: new AbortController().signal,
+          firstTokenMs: 10_000,
+          totalMs: 60_000,
+        },
+      ),
+    );
+    pending.catch(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(settled).toBe(false);
+    const assertion = expect(pending).rejects.toMatchObject({
+      code: "timeout",
+    });
+    await vi.advanceTimersByTimeAsync(50_000);
+    await assertion;
+  });
+
+  it("passes tools and toolChoice through to the provider", async () => {
+    let seen: { tools?: unknown; toolChoice?: unknown } = {};
+    const provider: LlmProvider = {
+      name: "spy",
+      async *streamChat(_messages, opts) {
+        seen = { tools: opts.tools, toolChoice: opts.toolChoice };
+        yield DONE;
+      },
+    };
+    const tools = [
+      { name: "t", description: "d", inputSchema: { type: "object" } },
+    ];
+    await collect(
+      streamWithTimeout(provider, MESSAGES, {
+        system: "s",
+        signal: new AbortController().signal,
+        tools,
+        toolChoice: "none",
+      }),
+    );
+    expect(seen).toEqual({ tools, toolChoice: "none" });
   });
 
   it("aborts upstream and clears timers when the consumer stops early", async () => {
