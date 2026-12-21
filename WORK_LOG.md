@@ -286,3 +286,25 @@
 - 미완료: T3(웹 검색·env), T4(에이전트 루프·UI). T4 에서 `transpilePackages` 에 `@jarvis/tools` 추가와 `[tool] <name> <code>` 로그 필요.
 
 ---
+## 2026-12-21 18:34 ~ 18:40 (약 6분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 14 files changed, +647 / -7 |
+| 커밋 | `d0043e5` |
+
+### 요청
+- 2단계 T3(웹 검색 툴 + Tavily·fake 검색 공급자 + env) 진행, qa 통과 후 커밋.
+
+### 처리 결과
+- `packages/shared/src/env.schema.ts` 에 `WEB_SEARCH_PROVIDER`(기본값 없는 필수, production 에서 fake 거부)와 `TAVILY_API_KEY`(tavily 일 때 필수, 오류에는 키 이름만)를 추가했다. 필수 키가 늘어 기존 env 테스트의 기본 입력을 보완했다.
+- `packages/tools/src/search/tavily.ts` 는 Bearer 인증 POST·Zod 응답 검증·재시도 없음·코드만 담은 `SearchError` 로 구현하고, 오류 응답 본문은 읽지 않고 취소한다. fake 검색은 결정적 3건 중 1건에 AC9 용 인젝션 문구를 넣었다. 키는 server-only 서브패스 `search-provider.ts` 에서만 읽는다.
+- `web_search` 툴은 검색어 1~200자·결과 기본 3건(최대 5건), http(s)·500자 이하 URL 만 남기고 제목 200자·요약 500자로 자른 뒤 `<untrusted_data>` 로 감싼다. 레지스트리 구성만으로는 키를 읽지 않게 클라이언트를 실행 시점에 얻는다.
+- `.env.example` 에 키 이름과 "빌드는 production 모드라 fake 를 거부" 안내를 추가했다. 필수 키가 된 `WEB_SEARCH_PROVIDER=fake` 와 빈 `TAVILY_API_KEY=` 를 `.env.local`(git 미추적) 끝에 덧붙였다(기존 값은 읽거나 바꾸지 않음).
+- reviewer 통과(차단·권장 0). qa: lint·typecheck, 테스트 149개, AC6(키 누락 시 빌드 실패·키 이름만 출력), AC7 빌드 부분(정적 번들에 키 마커 0건), `db:migrate` 통과.
+- 특이사항: `.env.local`(fake 검색) 그대로 `bun run build` 하면 production 모드의 fake 거부 규칙으로 실패한다. Q2 결정대로의 동작이라 유지하고 안내만 추가했다.
+- 미완료: T4(에이전트 루프·UI)와 AC7 의 dev 서버 부분, AC10(실제 Tavily 키 필요).
+
+---
