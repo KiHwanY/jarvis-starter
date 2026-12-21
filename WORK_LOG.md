@@ -224,3 +224,43 @@
 - 1단계 완료. 2단계(툴 호출) 착수 전 사용자 확인 필요.
 
 ---
+## 2026-12-21 18:17 ~ 18:21 (약 4분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 1 files changed, +215 / -0 |
+| 커밋 | `-` |
+
+### 요청
+- 저장된 작업 맥락을 복원하고 2단계(툴 호출: 현재 시간, 메모 저장, 웹 검색) 착수.
+
+### 처리 결과
+- architect 에이전트로 `docs/stages/stage-2.md` 설계 문서를 새로 작성했다. 툴 패키지(`@jarvis/tools`, Zod 입력 + `requiresConfirmation`), `packages/llm` 의 공급자 중립 툴 호출 타입, 최대 4회 LLM 호출로 제한한 에이전트 루프, 웹 검색 결과를 `<untrusted_data>` 로 감싸는 프롬프트 인젝션 방어, `memos`·`tool_calls` 테이블을 설계하고 T1~T4 작업과 AC1~AC12 완료 기준으로 나눴다.
+- 코드 변경 없음. 설계 문서 단계라 커밋하지 않았다.
+- 미완료: 열린 질문 Q1~Q8(웹 검색 공급자, 사용량 집계 방식 등)에 대한 사용자 결정과 설계 승인 대기.
+
+---
+## 2026-12-21 18:22 ~ 18:27 (약 5분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 10 files changed, +683 / -18 |
+| 커밋 | `8fe8da3` |
+
+### 요청
+- 2단계 설계의 열린 질문 Q1~Q8 을 모두 권장안으로 승인하고 구현 시작. qa 통과 후 커밋하고 T2 진행.
+
+### 처리 결과
+- 승인한 결정을 `docs/stages/stage-2.md` 의 "결정 사항" 절로 옮기고 설계 문서를 `e2465fd` 로 커밋했다(앞 항목의 미커밋 문서).
+- T1: `packages/llm/src/types.ts` 에 공급자 중립 툴 호출 타입(`ToolSpec`, `ToolCall`, 툴 결과 메시지, `tool_call_start` 이벤트, `done.stopReason`/`toolCalls`/`providerData`)을 추가했다. Anthropic 어댑터는 tools·`tool_choice` 를 넘기고 `tool_use` 를 모으며, 다음 호출에 원본 content 블록을 그대로 재생해 thinking 서명이 빠져 400 이 나는 것을 막는다.
+- fake 공급자에 단위 테스트용 script 모드와 curl·qa 용 키워드 모드(메모해줘/몇 시·시간/검색)를 넣었다. `streamWithTimeout` 은 `tool_call_start` 도 첫 토큰으로 봐서 툴만 부르는 응답이 10초 타임아웃에 걸리지 않게 했다.
+- `done` 에 필수 필드가 늘어 1단계 테스트 기대값 3곳과 anthropic 테스트 fixture(`content`)를 고쳤다. 설계 문서의 "기존 테스트 무수정"과 다르지만 reviewer 가 기대값을 약화하지 않은 변경이라 허용으로 판정했다. `apps/web/src/server/chat.ts` 는 `done` 이벤트만 받도록 좁혔다(툴 전달은 T4).
+- reviewer 통과(차단 0). 권장 반영: fake script 가 toolChoice 를 무시한다는 주석, T4 주의점(건너뛴 tool_use 에도 error 결과, 빈 tool 메시지 금지)을 설계 문서에 기록.
+- qa 통과: lint·typecheck, 테스트 92개(1단계 77개 → +15), fake 로 1단계 AC2~AC4 회귀, diff 에 키 문자열 없음. qa 가 만든 대화 1건은 DB 에 남겨 두었다.
+- 미완료: T2~T4 와 2단계 AC1~AC12.
+
+---
