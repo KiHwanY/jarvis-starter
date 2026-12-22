@@ -130,6 +130,7 @@
 
 - 로그인이 없다. 그래서 `dev`·`start` 서버는 이 컴퓨터(127.0.0.1)에서만 접속된다.
 - fake 로 한 요청도 하루 사용량에 합산된다. 테스트를 많이 한 날은 채팅이 한도에 걸릴 수 있다(`LLM_DAILY_REQUEST_LIMIT`).
+- 대화 삭제 기능이 없다. 검증하면서 만든 대화와 메모(`qa…`, `t2x…`)가 개발 DB 에 남아 목록에 보인다.
 
 ## 기술 스택
 
@@ -145,6 +146,14 @@ bun run dev                  # http://localhost:3000/chat
 ```
 
 이미 `.env.local` 이 있으면 `.env.example` 에 새로 생긴 키를 옮겨 적는다. 3단계부터 `STT_PROVIDER`, `TTS_PROVIDER` 가 필수이고, 없으면 `dev` 와 `db:migrate` 가 실행되지 않는다(키 없이 쓰려면 둘 다 `fake`).
+
+키와 비용 없이 화면만 보려면 공급자를 모두 fake 로 지정해 띄운다. Claude 데스크톱 앱에서는 `.claude/launch.json` 의 `jarvis-fake` 설정이 같은 일을 한다(하루 한도도 높여 둠).
+
+```bash
+LLM_PROVIDER=fake WEB_SEARCH_PROVIDER=fake STT_PROVIDER=fake TTS_PROVIDER=fake bun run dev
+```
+
+fake 는 정해진 문구에만 도구를 쓴다: `우유 사기 메모해줘`, `메모 목록`, `우유 메모 지워줘`(지금은 확인 요청 표시까지), `지금 몇 시야`, `자비스 검색해줘`. 메모와 대화는 로컬 DB 에 실제로 저장된다.
 
 테스트·검사: `bun run test`(Vitest, `bun test` 아님) · `bun run lint` · `bun run typecheck`
 
