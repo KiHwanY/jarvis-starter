@@ -40,6 +40,7 @@ function makeDeps(overrides: Partial<ChatDeps> = {}) {
     createConversation: vi.fn(async () => ({ id: CONV_ID })),
     listMessages: vi.fn(async () => [...stored]),
     listActions: vi.fn(async () => []),
+    listMemories: vi.fn(async () => []),
     addMessage: vi.fn(async (m) => {
       stored.push({ role: m.role, content: m.content });
       return { id: `m${stored.length}` };

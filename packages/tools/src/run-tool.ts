@@ -1,11 +1,13 @@
 import type { ToolCall } from "@jarvis/llm";
-import type {
-  ToolContext,
-  ToolErrorCode,
-  ToolPrepareOutcome,
-  ToolRegistry,
-  ToolRunOutcome,
-  ToolRunResult,
+import {
+  type RejectReason,
+  type ToolContext,
+  type ToolErrorCode,
+  type ToolPrepareOutcome,
+  type ToolRegistry,
+  ToolRejectedError,
+  type ToolRunOutcome,
+  type ToolRunResult,
 } from "./types";
 
 const ERROR_SUMMARY: Record<ToolErrorCode, string> = {
@@ -17,6 +19,14 @@ const ERROR_SUMMARY: Record<ToolErrorCode, string> = {
   too_many_calls: "호출 수 초과로 건너뜀",
   confirmation_required: "확인이 필요해 실행하지 않음",
   target_not_found: "대상을 찾지 못함",
+  rejected: "실행하지 않음",
+};
+
+const REJECT_SUMMARY: Record<RejectReason, string> = {
+  not_in_message: "기억하지 않음 · 이번 메시지에 없는 내용",
+  message_too_long: "기억하지 않음 · 메시지가 너무 김",
+  sensitive_number: "기억하지 않음 · 긴 번호가 들어 있음",
+  memory_full: "기억하지 않음 · 기억이 가득 참",
 };
 
 const CONFIRMATION_MESSAGE =
@@ -35,24 +45,32 @@ const AWAITING_CONFIRMATION = JSON.stringify({
  */
 export function toolErrorResult(
   code: ToolErrorCode,
-  options: { paths?: readonly string[]; durationMs?: number } = {},
+  options: {
+    paths?: readonly string[];
+    reason?: RejectReason;
+    durationMs?: number;
+  } = {},
 ): ToolRunResult {
   const blocked = code === "confirmation_required";
   const body: Record<string, unknown> = { error: code };
   if (options.paths !== undefined) body.issues = options.paths;
+  if (options.reason !== undefined) body.reason = options.reason;
   if (blocked) body.message = CONFIRMATION_MESSAGE;
   return {
     status: blocked ? "blocked" : "error",
     errorCode: code,
     modelContent: JSON.stringify(body),
-    summary: ERROR_SUMMARY[code],
+    summary:
+      options.reason === undefined
+        ? ERROR_SUMMARY[code]
+        : REJECT_SUMMARY[options.reason],
     durationMs: options.durationMs ?? 0,
   };
 }
 
 /**
  * 순서: 이름 조회(unknown_tool) → requiresConfirmation 이면 실행(run)하지 않고 prepare 로 확인 카드 초안만
- * 만들며, prepare 가 없으면 blocked → Zod 검증(invalid_input) → timeoutMs 와 턴 signal 을 합쳐 실행 → 예외는 tool_failed. 결과는 항상 resolve 한다(throw 없음).
+ * 만들며, prepare 가 없으면 blocked → Zod 검증(invalid_input) → timeoutMs 와 턴 signal 을 합쳐 실행 → 거절(ToolRejectedError)은 rejected, 그 밖의 예외는 tool_failed. 결과는 항상 resolve 한다(throw 없음).
  */
 export async function runTool(
   registry: ToolRegistry,
@@ -121,7 +139,13 @@ export async function runTool(
       summary: outcome.summary,
       durationMs: elapsed(),
     };
-  } catch {
+  } catch (error) {
+    if (error instanceof ToolRejectedError) {
+      return toolErrorResult("rejected", {
+        reason: error.reason,
+        durationMs: elapsed(),
+      });
+    }
     const code: ToolErrorCode = ctx.signal.aborted
       ? "aborted"
       : timeout.signal.aborted

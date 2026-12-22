@@ -64,6 +64,11 @@ export type ToolChoice = "auto" | "none";
 
 export interface StreamChatOptions {
   system: string;
+  /**
+   * 사용자 기억. wrapUntrusted 를 거친 글만 받는다. 시스템 프롬프트에 섞지 않고
+   * 마지막 사용자 메시지 앞의 별도 블록으로 보낸다.
+   */
+  memory?: string | undefined;
   signal: AbortSignal;
   maxOutputTokens?: number;
   tools?: readonly ToolSpec[];

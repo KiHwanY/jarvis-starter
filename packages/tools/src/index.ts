@@ -20,6 +20,13 @@ export {
   type ListMemosDeps,
   type MemoRow,
 } from "./list-memos";
+export {
+  createRememberFactTool,
+  MAX_MEMORIES,
+  MEMORY_MAX_CHARS,
+  REMEMBER_MESSAGE_MAX_CHARS,
+  type RememberFactDeps,
+} from "./remember-fact";
 export { runTool, toolErrorResult } from "./run-tool";
 export {
   createSaveMemoTool,

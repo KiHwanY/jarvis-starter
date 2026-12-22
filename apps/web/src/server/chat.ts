@@ -18,6 +18,7 @@ import {
   runAgentLoop,
   type ToolCallLog,
 } from "./agent-loop";
+import { buildMemoryContext, type MemoryItem } from "./memory-context";
 
 /** runChat 이 쓰는 외부 의존성. 테스트에서는 mock 으로 바꾼다. */
 export interface ChatDeps {
@@ -41,6 +42,8 @@ export interface ChatDeps {
     conversationId: string,
     limit?: number,
   ): Promise<(ActionView & { createdAt: Date })[]>;
+  /** 사용자 기억(최신 먼저). 실패하거나 늦으면 기억 없이 답한다. */
+  listMemories(userId: string): Promise<MemoryItem[]>;
   saveAssistantTurn(turn: {
     userId: string;
     conversationId: string;
@@ -60,6 +63,8 @@ export interface ChatDeps {
   now(): Date;
   log(line: string): void;
   timeouts?: { firstTokenMs?: number; totalMs?: number };
+  /** 테스트용. 기본 MEMORY_TIMEOUT_MS. */
+  memoryTimeoutMs?: number;
 }
 
 export type ChatResult =
@@ -78,9 +83,33 @@ export type ChatResult =
 const HISTORY_LIMIT = 40;
 const TITLE_LENGTH = 40;
 const RECENT_ACTIONS_LIMIT = 5;
+const MEMORY_TIMEOUT_MS = 1_000;
 
 function titleOf(message: string): string {
   return Array.from(message).slice(0, TITLE_LENGTH).join("");
+}
+
+/** 기억을 못 읽어도 채팅은 되어야 한다. 오류나 시간 초과면 로그만 남기고 undefined. */
+async function loadMemory(deps: ChatDeps): Promise<string | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new DOMException("memory timeout", "TimeoutError")),
+        deps.memoryTimeoutMs ?? MEMORY_TIMEOUT_MS,
+      );
+    });
+    return buildMemoryContext(
+      await Promise.race([deps.listMemories(deps.userId), timeout]),
+    );
+  } catch (error) {
+    deps.log(
+      `[memory] load failed: ${error instanceof Error ? error.name : "unknown"}`,
+    );
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -124,17 +153,16 @@ export async function runChat(
   const conversationId =
     input.conversationId ??
     (await deps.createConversation(deps.userId, titleOf(input.message))).id;
-  await deps.addMessage({
+  const userMessage = await deps.addMessage({
     conversationId,
     role: "user",
     content: input.message,
   });
-  const history = await deps.listMessages(conversationId, HISTORY_LIMIT);
-  const recentActions = await deps.listActions(
-    deps.userId,
-    conversationId,
-    RECENT_ACTIONS_LIMIT,
-  );
+  const [history, recentActions, memory] = await Promise.all([
+    deps.listMessages(conversationId, HISTORY_LIMIT),
+    deps.listActions(deps.userId, conversationId, RECENT_ACTIONS_LIMIT),
+    loadMemory(deps),
+  ]);
   const context = buildContext(
     history.map((m) => ({ role: m.role, content: m.content })),
   );
@@ -154,9 +182,12 @@ export async function runChat(
         inputMode: input.inputMode,
         actions: recentActions,
       }),
+      memory,
       userId: deps.userId,
       conversationId,
       turnId,
+      userMessage: input.message,
+      userMessageId: userMessage.id,
       limits: deps.limits,
       firstReservedAt: reservedAt,
       reserveRequest: deps.reserveRequest,

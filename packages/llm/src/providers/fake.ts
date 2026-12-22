@@ -81,7 +81,7 @@ function before(text: string, keyword: string): string {
 
 /**
  * 키워드 모드(curl·qa 용): 해당 툴이 주어졌고 toolChoice 가 none 이 아닐 때만 툴을 부른다.
- * 순서: "메모해줘" → save_memo, "메모 목록" → list_memos, "<검색어> 메모(일정) 지워줘" → list_* → delete_*, "일정 등록 <start>[~<end>] <제목>" → create_event, "일정 목록 [<from>~<to>]" → list_events, "몇 시"/"시간" → get_current_time, "검색" → web_search.
+ * 순서: "메모해줘" → save_memo, "<내용> 기억해줘" → remember_fact, "기억 확인" → 받은 memory 를 그대로 답함, "메모 목록" → list_memos, "<검색어> 메모(일정) 지워줘" → list_* → delete_*, "일정 등록 <start>[~<end>] <제목>" → create_event, "일정 목록 [<from>~<to>]" → list_events, "몇 시"/"시간" → get_current_time, "검색" → web_search.
  */
 function keywordTurn(
   messages: readonly LlmMessage[],
@@ -124,6 +124,19 @@ function keywordTurn(
           { name: "save_memo", input: { content: before(text, "메모해줘") } },
         ],
       };
+    }
+    if (text.includes("기억해줘") && has("remember_fact")) {
+      return {
+        toolCalls: [
+          {
+            name: "remember_fact",
+            input: { content: before(text, "기억해줘") },
+          },
+        ],
+      };
+    }
+    if (text.includes("기억 확인")) {
+      return { text: opts.memory ?? "기억 없음" };
     }
     const flow = DELETE_FLOWS.find((f) => text.includes(f.phrase));
     if (flow !== undefined && has(flow.list)) {

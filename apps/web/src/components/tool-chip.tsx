@@ -10,6 +10,7 @@ const TOOL_LABELS: Record<string, string> = {
   create_event: "일정 등록",
   list_events: "일정 조회",
   delete_event: "일정 삭제",
+  remember_fact: "기억 저장",
   web_search: "웹 검색",
 };
 

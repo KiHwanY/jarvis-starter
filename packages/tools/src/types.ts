@@ -7,6 +7,9 @@ export interface ToolContext {
   conversationId: string;
   /** 한 사용자 메시지(에이전트 루프 1회)를 가리키는 id. 같은 턴 안의 중복 실행 방지에 쓴다. */
   turnId: string;
+  /** 이번 턴에 저장된 사용자 메시지 원문과 id. LLM 이 만든 글이 사용자의 말인지 검사할 때 쓴다. */
+  userMessage: string;
+  userMessageId: string;
   now(): Date;
   /** 턴 abort 와 툴 타임아웃이 합쳐진 signal. execute 는 오래 걸리는 I/O 에 넘겨야 한다. */
   signal: AbortSignal;
@@ -79,7 +82,22 @@ export type ToolErrorCode =
   | "tool_failed"
   | "too_many_calls"
   | "confirmation_required"
-  | "target_not_found";
+  | "target_not_found"
+  | "rejected";
+
+export type RejectReason =
+  "not_in_message" | "message_too_long" | "sensitive_number" | "memory_full";
+
+/** 툴이 규칙에 따라 실행을 거절할 때 던진다. runTool 이 이유 코드를 LLM 에 돌려준다. */
+export class ToolRejectedError extends Error {
+  readonly reason: RejectReason;
+
+  constructor(reason: RejectReason) {
+    super(`tool rejected: ${reason}`);
+    this.name = "ToolRejectedError";
+    this.reason = reason;
+  }
+}
 
 export interface ToolRunResult {
   status: ToolRunStatus;

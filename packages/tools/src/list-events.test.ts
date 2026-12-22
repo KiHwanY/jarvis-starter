@@ -10,6 +10,8 @@ const ctx: ToolContext = {
   userId: "user-1",
   conversationId: "conv-1",
   turnId: "turn-1",
+  userMessage: "질문",
+  userMessageId: "msg-1",
   now: () => new Date("2026-12-21T15:30:00Z"), // KST 12-22 00:30
   signal: new AbortController().signal,
 };

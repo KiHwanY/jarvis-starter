@@ -67,6 +67,8 @@ function makeDeps(
     userId: "user-1",
     conversationId: "conv-1",
     turnId: "turn-1",
+    userMessage: "질문",
+    userMessageId: "msg-1",
     limits: { requests: 10, tokens: 1000 },
     firstReservedAt: RESERVED_AT,
     reserveRequest: vi.fn(async () => ({ ok: true as const })),

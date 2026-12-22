@@ -34,10 +34,14 @@ export interface AgentLoopDeps {
   provider: LlmProvider;
   registry: ToolRegistry;
   system: string;
+  /** 사용자 기억(wrapUntrusted 를 거친 글). 한 턴의 모든 LLM 호출에 같은 내용을 보낸다. */
+  memory?: string | undefined;
   userId: string;
   conversationId: string;
   /** 턴마다 전역 유일(crypto.randomUUID). save_memo 중복 방지 키(설계 계약). */
   turnId: string;
+  userMessage: string;
+  userMessageId: string;
   limits: { requests: number; tokens: number };
   /** 첫 호출은 runChat 이 이미 예약했다. 그 예약 시각. */
   firstReservedAt: Date;
@@ -145,6 +149,7 @@ export async function* runAgentLoop(
       try {
         for await (const event of streamWithTimeout(deps.provider, messages, {
           system: deps.system,
+          memory: deps.memory,
           signal: turnSignal,
           tools: specs,
           toolChoice: isLast ? "none" : "auto",
@@ -225,6 +230,8 @@ export async function* runAgentLoop(
                 userId: deps.userId,
                 conversationId: deps.conversationId,
                 turnId: deps.turnId,
+                userMessage: deps.userMessage,
+                userMessageId: deps.userMessageId,
                 now: deps.now,
                 signal: turnSignal,
               })

@@ -7,6 +7,8 @@ const ctx: ToolContext = {
   userId: "u",
   conversationId: "c",
   turnId: "t",
+  userMessage: "질문",
+  userMessageId: "msg-1",
   now: () => new Date(0),
   signal: new AbortController().signal,
 };

@@ -11,8 +11,10 @@ import {
   getCurrentUserId,
   insertEvent,
   insertMemo,
+  insertMemory,
   listActions,
   listEvents,
+  listMemories,
   listMemos,
   listMessages,
   reserveRequest,
@@ -27,9 +29,11 @@ import {
   createListEventsTool,
   createListMemosTool,
   createRegistry,
+  createRememberFactTool,
   createSaveMemoTool,
   createWebSearchTool,
   getCurrentTimeTool,
+  MAX_MEMORIES,
   type ToolRegistry,
 } from "@jarvis/tools";
 import { getSearchClient } from "@jarvis/tools/search-provider";
@@ -47,6 +51,7 @@ function getTools(): ToolRegistry {
     createCreateEventTool({ insertEvent, countOverlaps }),
     createListEventsTool({ listEvents }),
     createDeleteEventTool({ findEvent }),
+    createRememberFactTool({ insertMemory }),
     createWebSearchTool({ getClient: getSearchClient }),
   ]);
   return registry;
@@ -68,6 +73,7 @@ export function createChatDeps(): ChatDeps {
     listMessages,
     addMessage,
     listActions,
+    listMemories: (userId) => listMemories(userId, MAX_MEMORIES),
     saveAssistantTurn,
     reserveRequest,
     addTokens,

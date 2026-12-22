@@ -50,6 +50,13 @@
       "when": 1797931960046,
       "tag": "0006_events",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797949922327,
+      "tag": "0007_memories",
+      "breakpoints": true
     }
   ]
 }

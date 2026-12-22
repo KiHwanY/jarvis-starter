@@ -25,6 +25,7 @@ function deps(
     getConversation: async () => null,
     createConversation: async () => ({ id: CONV_ID }),
     listActions: async () => [],
+    listMemories: async () => [],
     listMessages: async () => [{ role: "user", content: "안녕" }],
     addMessage: vi.fn(async () => ({ id: "m" })),
     saveAssistantTurn: vi.fn(async () => ({ id: "a", actions: [] })),

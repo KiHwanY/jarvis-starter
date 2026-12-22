@@ -11,6 +11,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -124,6 +125,32 @@ export const memos = pgTable(
   ],
 );
 
+/** 사용자가 자신에 대해 말한 사실·선호(6단계). 모든 대화의 LLM 호출에 함께 보낸다. */
+export const memories = pgTable(
+  "memories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    content: text("content").notNull(),
+    // 원본 메시지가 지워져도 기억은 남긴다.
+    sourceMessageId: uuid("source_message_id").references(() => messages.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique("memories_user_content_unique").on(t.userId, t.content),
+    check(
+      "memories_content_length",
+      sql`char_length(${t.content}) between 2 and 100`,
+    ),
+  ],
+);
+
 /** Jarvis 안에만 저장하는 일정(2b단계). 외부 캘린더와 연동하지 않는다. */
 export const events = pgTable(
   "events",
@@ -230,6 +257,7 @@ export type ConversationSummary = Pick<
   "id" | "title" | "updatedAt"
 >;
 export type CalendarEvent = typeof events.$inferSelect;
+export type Memory = typeof memories.$inferSelect;
 export type Memo = typeof memos.$inferSelect;
 export type PendingAction = typeof pendingActions.$inferSelect;
 export type StoredToolCall = typeof toolCalls.$inferSelect;

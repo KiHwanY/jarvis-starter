@@ -30,6 +30,7 @@ async function systemFor(input: ChatRequest): Promise<string | undefined> {
     getConversation: async () => null,
     createConversation: async () => ({ id: "c" }),
     listActions: async () => [],
+    listMemories: async () => [],
     listMessages: async () => [{ role: "user", content: input.message }],
     addMessage: async () => ({ id: "m" }),
     saveAssistantTurn: async () => ({ id: "a", actions: [] }),

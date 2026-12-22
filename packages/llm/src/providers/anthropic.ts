@@ -89,6 +89,26 @@ function toMessageParam(message: LlmMessage): Anthropic.MessageParam {
   return { role: message.role, content: message.content };
 }
 
+/** 기억을 마지막 사용자 메시지(툴 결과 제외) 맨 앞의 별도 텍스트 블록으로 넣는다. */
+function toMessageParams(
+  messages: readonly LlmMessage[],
+  memory: string | undefined,
+): Anthropic.MessageParam[] {
+  const params = messages.map(toMessageParam);
+  if (memory === undefined) return params;
+  const index = messages.findLastIndex((m) => m.role === "user");
+  const last = messages[index];
+  if (last?.role !== "user") return params;
+  params[index] = {
+    role: "user",
+    content: [
+      { type: "text", text: memory },
+      { type: "text", text: last.content },
+    ],
+  };
+  return params;
+}
+
 function toTool(spec: ToolSpec): Anthropic.Tool {
   return {
     name: spec.name,
@@ -117,7 +137,7 @@ export function createAnthropicProvider({
             model,
             max_tokens: opts.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
             system: opts.system,
-            messages: messages.map(toMessageParam),
+            messages: toMessageParams(messages, opts.memory),
             ...(tools.length > 0
               ? {
                   tools: tools.map(toTool),
