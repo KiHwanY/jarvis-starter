@@ -386,3 +386,26 @@
 - 미완료: 사용자 승인 대기(Q1~Q11). ElevenLabs 의 데이터 보관 기간·학습 사용 여부와 한도 초과 오류 형식은 문서에서 찾지 못했다.
 
 ---
+## 2026-12-22 10:32 ~ 10:42 (약 10분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 29 files changed, +1409 / -10 |
+| 커밋 | `ce003be` |
+
+### 요청
+- 3단계 설계를 추천안대로 승인하고 T1(음성 어댑터 + env) 구현.
+
+### 처리 결과
+- 승인된 설계 문서는 `2134cd0` 으로 따로 커밋했다.
+- `packages/speech` 를 새로 만들어 ElevenLabs STT·TTS 어댑터, 키 없이 쓰는 fake 2개, 녹음 형식 검사, 공급자 선택(`speech-provider.ts`)을 넣었다. 실패는 코드만 남기고, 키 헤더가 다른 호스트로 넘어가지 않게 리다이렉트를 막았다.
+- `packages/speech/src/speech-text.ts` 가 답변 마크다운을 읽기용 글(최대 500자)로 바꾼다. 답 안의 `<break/>`·`[laughs]` 를 음성 모델이 지시로 읽지 않게 하는 규칙을 추가하고 설계 문서에도 적었다.
+- `packages/shared/src/env.schema.ts` 에 `STT_PROVIDER`·`TTS_PROVIDER`(필수), ElevenLabs 키·목소리 ID, 음성 일일 한도 3개를 추가하고 production 에서 fake 를 거부하게 했다.
+- reviewer 1차에서 차단 1건(한 줄 백틱 3개나 목록·인용 안의 코드 블록 뒤 문장이 사라짐)이 나와 고치고 재검수 통과(차단 0). 무작위 입력 시험으로 태그가 다시 만들어지는 순서 버그도 찾아 고쳤다.
+- qa: AC4·AC7 통과, AC8 은 build 부분만 통과, 기존 채팅 회귀 통과. 테스트 249개(+80).
+- 특이사항: `.env.local` 에 `STT_PROVIDER`, `TTS_PROVIDER` 두 줄이 없으면 dev 가 뜨지 않는다(사용자가 추가). qa 확인용 대화 1건이 로컬 DB 에 남아 있다.
+- 미완료: 웹 앱이 아직 `@jarvis/speech` 를 쓰지 않아 AC8 은 T2 뒤에 build·dev 모두 다시 확인해야 한다. ElevenLabs 실제 호출은 AC12~AC14 에서 확인한다.
+
+---
