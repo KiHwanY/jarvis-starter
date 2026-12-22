@@ -31,6 +31,23 @@ export const serverEnvSchema = z
     // 2단계 웹 검색. 기본값 없이 명시적으로 선택한다(Q2).
     WEB_SEARCH_PROVIDER: z.enum(["tavily", "fake"]),
     TAVILY_API_KEY: optionalNonEmpty(z.string().min(20)),
+    // 3단계 음성. 두 공급자 모두 기본값 없이 명시적으로 선택한다(Q2).
+    STT_PROVIDER: z.enum(["elevenlabs", "fake"]),
+    TTS_PROVIDER: z.enum(["elevenlabs", "fake"]),
+    ELEVENLABS_API_KEY: optionalNonEmpty(z.string().min(20)),
+    STT_MODEL: optionalNonEmpty(z.string().min(1)),
+    TTS_MODEL: optionalNonEmpty(z.string().min(1)),
+    // 요청 URL 경로에 들어가므로 영숫자만 받는다.
+    TTS_VOICE_ID: optionalNonEmpty(z.string().regex(/^[A-Za-z0-9]+$/)),
+    VOICE_DAILY_STT_REQUEST_LIMIT: emptyAsDefault(
+      z.coerce.number().int().positive().default(100),
+    ),
+    VOICE_DAILY_STT_SECOND_LIMIT: emptyAsDefault(
+      z.coerce.number().int().positive().default(1800),
+    ),
+    VOICE_DAILY_TTS_CHAR_LIMIT: emptyAsDefault(
+      z.coerce.number().int().positive().default(10_000),
+    ),
   })
   .superRefine((env, ctx) => {
     if (
@@ -66,6 +83,33 @@ export const serverEnvSchema = z
         path: ["WEB_SEARCH_PROVIDER"],
         message: "fake search is not allowed in production",
       });
+    }
+    if (
+      (env.STT_PROVIDER === "elevenlabs" ||
+        env.TTS_PROVIDER === "elevenlabs") &&
+      env.ELEVENLABS_API_KEY === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ELEVENLABS_API_KEY"],
+        message: "required when STT_PROVIDER or TTS_PROVIDER is elevenlabs",
+      });
+    }
+    if (env.TTS_PROVIDER === "elevenlabs" && env.TTS_VOICE_ID === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["TTS_VOICE_ID"],
+        message: "required when TTS_PROVIDER=elevenlabs",
+      });
+    }
+    for (const key of ["STT_PROVIDER", "TTS_PROVIDER"] as const) {
+      if (env.NODE_ENV === "production" && env[key] === "fake") {
+        ctx.addIssue({
+          code: "custom",
+          path: [key],
+          message: "fake speech is not allowed in production",
+        });
+      }
     }
   });
 

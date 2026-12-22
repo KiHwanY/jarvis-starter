@@ -8,6 +8,16 @@ const BASE = {
   DATABASE_URL: VALID_URL,
   LLM_PROVIDER: "fake",
   WEB_SEARCH_PROVIDER: "fake",
+  STT_PROVIDER: "fake",
+  TTS_PROVIDER: "fake",
+};
+
+/** production 은 fake 음성을 거부하므로, 다른 키만 확인하는 테스트에 함께 넣는다. */
+const REAL_SPEECH = {
+  STT_PROVIDER: "elevenlabs",
+  TTS_PROVIDER: "elevenlabs",
+  ELEVENLABS_API_KEY: "sk-eleven-test-000000000000000000",
+  TTS_VOICE_ID: "voice123",
 };
 
 function captureError(fn: () => unknown): EnvValidationError {
@@ -31,6 +41,11 @@ describe("parseEnv", () => {
       LLM_DAILY_REQUEST_LIMIT: 200,
       LLM_DAILY_TOKEN_LIMIT: 300_000,
       WEB_SEARCH_PROVIDER: "fake",
+      STT_PROVIDER: "fake",
+      TTS_PROVIDER: "fake",
+      VOICE_DAILY_STT_REQUEST_LIMIT: 100,
+      VOICE_DAILY_STT_SECOND_LIMIT: 1800,
+      VOICE_DAILY_TTS_CHAR_LIMIT: 10_000,
     });
   });
 
@@ -45,7 +60,7 @@ describe("parseEnv", () => {
 
   it("throws naming DATABASE_URL when it is missing", () => {
     const error = captureError(() =>
-      parseEnv({ LLM_PROVIDER: "fake", WEB_SEARCH_PROVIDER: "fake" }),
+      parseEnv({ ...BASE, DATABASE_URL: undefined }),
     );
     expect(error.keys).toEqual(["DATABASE_URL"]);
     expect(error.message).toContain("DATABASE_URL");
@@ -101,9 +116,7 @@ describe("parseEnv", () => {
 describe("parseEnv — LLM settings", () => {
   it("requires LLM_PROVIDER (no default)", () => {
     expect(
-      captureError(() =>
-        parseEnv({ DATABASE_URL: VALID_URL, WEB_SEARCH_PROVIDER: "fake" }),
-      ).keys,
+      captureError(() => parseEnv({ ...BASE, LLM_PROVIDER: undefined })).keys,
     ).toEqual(["LLM_PROVIDER"]);
   });
 
@@ -162,6 +175,7 @@ describe("parseEnv — LLM settings", () => {
       captureError(() =>
         parseEnv({
           ...BASE,
+          ...REAL_SPEECH,
           NODE_ENV: "production",
           WEB_SEARCH_PROVIDER: "tavily",
           TAVILY_API_KEY: FAKE_TAVILY_KEY,
@@ -171,6 +185,7 @@ describe("parseEnv — LLM settings", () => {
     expect(
       parseEnv({
         ...BASE,
+        ...REAL_SPEECH,
         NODE_ENV: "production",
         LLM_PROVIDER: "anthropic",
         ANTHROPIC_API_KEY: FAKE_KEY,
@@ -198,9 +213,8 @@ describe("parseEnv — LLM settings", () => {
 describe("parseEnv — web search settings", () => {
   it("requires WEB_SEARCH_PROVIDER (no default)", () => {
     expect(
-      captureError(() =>
-        parseEnv({ DATABASE_URL: VALID_URL, LLM_PROVIDER: "fake" }),
-      ).keys,
+      captureError(() => parseEnv({ ...BASE, WEB_SEARCH_PROVIDER: undefined }))
+        .keys,
     ).toEqual(["WEB_SEARCH_PROVIDER"]);
     expect(
       captureError(() => parseEnv({ ...BASE, WEB_SEARCH_PROVIDER: "brave" }))
@@ -246,6 +260,7 @@ describe("parseEnv — web search settings", () => {
       captureError(() =>
         parseEnv({
           ...BASE,
+          ...REAL_SPEECH,
           NODE_ENV: "production",
           LLM_PROVIDER: "anthropic",
           ANTHROPIC_API_KEY: FAKE_KEY,

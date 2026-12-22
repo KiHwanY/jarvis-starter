@@ -1,0 +1,18 @@
+{
+  "name": "@jarvis/speech",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./speech-provider": "./src/speech-provider.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@jarvis/shared": "workspace:*",
+    "server-only": "0.0.1",
+    "zod": "4.6.7"
+  }
+}

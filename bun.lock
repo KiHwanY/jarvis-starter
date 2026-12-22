@@ -59,6 +59,15 @@
         "zod": "4.6.7",
       },
     },
+    "packages/speech": {
+      "name": "@jarvis/speech",
+      "version": "0.0.0",
+      "dependencies": {
+        "@jarvis/shared": "workspace:*",
+        "server-only": "0.0.1",
+        "zod": "4.6.7",
+      },
+    },
     "packages/tools": {
       "name": "@jarvis/tools",
       "version": "0.0.0",
@@ -216,6 +225,8 @@
     "@jarvis/llm": ["@jarvis/llm@workspace:packages/llm"],
 
     "@jarvis/shared": ["@jarvis/shared@workspace:packages/shared"],
+
+    "@jarvis/speech": ["@jarvis/speech@workspace:packages/speech"],
 
     "@jarvis/tools": ["@jarvis/tools@workspace:packages/tools"],
 

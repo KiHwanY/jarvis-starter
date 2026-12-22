@@ -28,6 +28,7 @@ jarvis/
 ├─ packages/
 │  ├─ db/             # Drizzle 스키마, 마이그레이션
 │  ├─ llm/            # LLM 공급자 어댑터 (스트리밍, 툴 호출, 사용량 제한)
+│  ├─ speech/         # (3단계~) STT·TTS 공급자 어댑터, 읽기용 텍스트 변환
 │  ├─ tools/          # 툴: Zod 스키마 + 실행 함수 + 테스트
 │  ├─ agents/         # (5단계~) 라우터·전문 에이전트
 │  └─ shared/         # 공통 타입, 유틸
