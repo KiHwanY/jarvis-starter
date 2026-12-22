@@ -1,0 +1,10 @@
+# 비밀값과 로컬 산출물이 이미지에 들어가지 않게 한다. 배포는 커밋을 git archive 로 풀어 빌드하므로 이중 방어다.
+**/.env*
+.git
+.claude
+**/node_modules
+**/.next
+**/*.tsbuildinfo
+**/*.log
+docs
+WORK_LOG.md

@@ -1,6 +1,6 @@
 # Stage 배포: 내 기기에서만 접속하는 개인 서버
 
-상태: **설계 승인(2026-12-23, 전부 추천안). T1·T2 완료.** 기능 단계와 별개라 번호를 붙이지 않는다. `[Dn]` 은 문서 끝 "외부 사실 확인"의 번호다.
+상태: **설계 승인(2026-12-23, 전부 추천안). T1~T3 완료(AC9 의 Docker Desktop 재시작만 사용자 확인 뒤).** 기능 단계와 별개라 번호를 붙이지 않는다. `[Dn]` 은 문서 끝 "외부 사실 확인"의 번호다.
 
 ## 목표 (한 문장)
 
@@ -88,20 +88,20 @@ export function checkAccess(req: { method: string; pathname: string; headers: He
 ### 이미지
 
 - **실행 환경**: 설치는 Bun, 빌드와 실행은 Node 26 이다. 지금 개발 서버도 Node 로 돌아 동작이 같다. 버전은 `package.json` 과 맞춰 고정하고 `node` 계정(root 아님)으로 실행한다.
-- **standalone 출력**을 쓴다. 필요한 파일만 담겨 이미지가 작고, 실행할 때 `next.config.ts` 를 다시 읽지 않아 `.env.local` 을 찾지 않는다. 일반 `next start` 와는 맞지 않으므로 Dockerfile 이 `JARVIS_STANDALONE=1` 을 줄 때만 켠다. 모노레포라 추적 기준 폴더를 저장소 루트로 잡고 `public` 과 `.next/static` 은 따로 복사한다. Bun 이 만든 `node_modules` 에서 파일이 빠지지 않는지 T3 첫 단계에서 확인하고, 빠지면 `node_modules` 전체를 담는다.
+- **standalone 출력**을 쓴다. 필요한 파일만 담겨 이미지가 작고, 실행할 때 `next.config.ts` 를 다시 읽지 않아 `.env.local` 을 찾지 않는다. 일반 `next start` 와는 맞지 않으므로 Dockerfile 이 `JARVIS_STANDALONE=1` 을 줄 때만 켠다. 모노레포라 추적 기준 폴더를 저장소 루트로 잡고 `public` 과 `.next/static` 은 따로 복사한다. Bun 이 만든 `node_modules` 에서 파일이 빠지지 않는지 T3 에서 확인했고 빠지지 않았다(이미지 430MB).
 - **키 없이 빌드**: 빌드도 env 를 검증하므로 형식만 맞는 더미 값을 빌드 명령 한 줄에만 준다(`ENV`·`ARG` 로 남기지 않음). 진짜 값은 컨테이너를 켤 때 `prod.env` 에서만 들어간다.
-- `.dockerignore` 로 `.env*`(`.env.example` 제외), `.git`, `node_modules`, `.next` 를 뺀다. 배포는 커밋을 `git archive` 로 풀어 빌드하므로 커밋하지 않은 파일은 애초에 들어가지 않는다.
-- 이미지는 `jarvis-app:<커밋>` 과 `jarvis-migrate:<커밋>` 두 개다. 뒤의 것은 drizzle-kit 이 필요해 따로 만든다.
+- `.dockerignore` 로 `.env*`, `.git`, `node_modules`, `.next` 를 뺀다. 배포는 커밋을 `git archive` 로 풀어 빌드하므로 커밋하지 않은 파일은 애초에 들어가지 않는다.
+- 이미지는 `jarvis-prod-app:<커밋>` 과 `jarvis-prod-migrate:<커밋>` 두 개다. 뒤의 것은 drizzle-kit 이 필요해 따로 만든다.
 
 ### 운영용 compose
 
 ```yaml
 name: jarvis-prod                       # 개발용 프로젝트와 다른 이름
 services:
-  db:      { image: pgvector/pgvector:pg16, env_file: db.env, restart: unless-stopped, healthcheck: pg_isready }   # ports 없음
-  migrate: { image: jarvis-migrate:<커밋>, env_file: prod.env, restart: "no", depends_on: db 가 healthy }
-  app:     { image: jarvis-app:<커밋>, env_file: prod.env, restart: unless-stopped, init: true,
-             ports: ["127.0.0.1:3100:3000"], depends_on: migrate 가 성공, healthcheck: GET /api/health }
+  db:      { image: pgvector/pgvector:pg16, env_file: db.env, restart: unless-stopped, init: true, healthcheck: pg_isready }   # ports 없음
+  migrate: { image: jarvis-prod-migrate:<커밋>, env_file: prod.env, profiles: [migrate], depends_on: db 가 healthy }   # prod.sh 가 한 번만 실행
+  app:     { image: jarvis-prod-app:<커밋>, env_file: prod.env, restart: unless-stopped, init: true,
+             ports: ["127.0.0.1:3100:3000"], depends_on: db 가 healthy, healthcheck: GET /api/health }
 volumes:
   pgdata:  { name: jarvis-prod-pgdata, external: true }
 ```
@@ -109,7 +109,8 @@ volumes:
 - **포트**: 컨테이너 안에서는 0.0.0.0 으로 듣지만 맥에는 `127.0.0.1:3100` 으로만 연다. 앞의 `127.0.0.1` 을 빼면 같은 와이파이의 누구나 닿으므로 AC7 로 고정한다.
 - **볼륨은 `external`** 로 두고 `init` 이 한 번 만든다. compose 는 외부 볼륨을 지우지 않으므로 `down -v` 를 잘못 실행해도 데이터가 남는다. 스크립트에는 볼륨을 지우는 명령을 넣지 않는다.
 - **다시 켜질 때**: Docker 가 재시작하면 `db` 와 `app` 만 정책에 따라 뜨고 `migrate` 는 돌지 않는다. DB 연결은 첫 쿼리 때 생기므로 앱이 먼저 떠도 DB 가 준비되면 저절로 정상이 된다.
-- **로그**: 컨테이너마다 10MB × 3개로 제한한다. 우리 코드는 오류 이름만 남긴다. PostgreSQL 은 `log_error_verbosity=terse` 로 값이 든 상세 줄을 뺀다.
+- **로그**: 컨테이너마다 10MB × 3개로 제한한다. 우리 코드는 오류 이름만 남긴다. PostgreSQL 은 `log_error_verbosity=terse` 로 값이 든 상세 줄을, `log_min_error_statement=panic` 으로 실패한 SQL 문을 뺀다.
+- **`init: true`**: 두 컨테이너에 모두 켠다. DB 는 이것이 없으면 `docker exec` 로 돌리던 명령이 끊겼을 때 PostgreSQL 전체가 다시 시작한다(T3 에서 재현하고 고침).
 - **키가 보이는 곳**: `docker inspect` 와 `docker compose config` 는 실행 중인 환경변수를 출력한다. 스크립트와 qa 는 이 출력을 그대로 남기지 않는다. 개발용 `docker-compose.yml` 은 고치지 않는다. 운영 DB 는 빈 상태로 시작한다.
 
 ### 배포와 되돌리기
@@ -125,19 +126,20 @@ volumes:
 | --- | --- |
 | 빌드 | DB 와 실행 중인 앱은 그대로. exit 1 |
 | 백업 | 마이그레이션하지 않음. exit 1 |
+| 새 설정으로 DB 켜기 | 이전 설정으로 다시 켬. app 은 그대로. exit 1 |
 | 마이그레이션 | app 을 교체하지 않음. 이전 판이 계속 돎. exit 1 |
 | 교체 뒤 확인 | 이전 이미지로 다시 띄우고 확인. exit 1 |
 
 - 빌드를 백업보다 먼저 한다. 실패가 가장 잦은 단계라 DB 를 건드리기 전에 끝낸다. 빌드는 DB 에 접속하지 않는다.
 - **되돌리기는 코드만** 된다(`rollback`, 이전 이미지로 교체. `migrate` 는 실행하지 않음). 마이그레이션은 되돌리지 못한다. 그래서 운영을 시작한 뒤의 마이그레이션은 이전 판도 돌 수 있게 추가만 하고, 컬럼 삭제·이름 변경은 다음 배포로 나눈다.
 - 셸의 환경변수가 섞이지 않게 스크립트는 `env -i` 로 비운 환경에서 돈다. Bun 은 실행 폴더의 `.env.local` 을 자동으로 읽으므로 `bun run` 으로 부르지 않는다.
-- 이미지와 소스는 최근 3개만 둔다. 이름이 `jarvis-app`·`jarvis-migrate` 인 것만 지우고 `docker system prune` 은 쓰지 않는다. 교체하는 몇 초 동안 접속이 끊긴다.
+- 이미지와 소스는 최근 3개만 둔다. 이름이 `jarvis-prod-app`·`jarvis-prod-migrate` 인 것만 지우고 `docker system prune` 은 쓰지 않는다. 교체하는 몇 초 동안 접속이 끊긴다.
 
 ### 백업과 복원
 
-- `db` 컨테이너에서 `pg_dump -Fc` 로 `backups/` 에 쓴다. 임시 이름으로 쓰고 `pg_restore --list` 로 읽히는지 확인한 뒤 이름을 바꾼다. 매일 백업 14개, 배포 전 백업 5개를 둔다.
+- `db` 컨테이너에서 `pg_dump -Fc` 로 `backups/` 에 쓴다. 임시 이름으로 쓰고 `pg_restore -f /dev/null` 로 끝까지 읽히는지 확인한 뒤 이름을 바꾼다. 매일 백업 14개, 배포 전 백업과 복원 전 백업은 5개씩 둔다. 정리는 그 작업이 성공한 뒤에만 해서, 복원이 끝나기 전에 고른 백업을 지우거나 실패 전의 좋은 백업을 밀어내지 않는다. 배포·백업·복원은 잠금으로 겹치지 않게 한다.
 - 매일 백업은 맥의 예약 작업(LaunchAgent)이 한다. 그 시각에 맥이 자고 있으면 깨어날 때 실행된다. 등록은 사용자 확인을 받는다(Q2). **한계**: DB 와 백업이 같은 맥에 있어 맥이 고장 나거나 없어지면 함께 사라진다(Q3).
-- **복원**(`restore <파일>`): `jarvis-prod` 를 직접 입력해야 시작한다. 지금 DB 를 백업하고, 새 DB 에 복원해 확인한 다음 이름을 바꾼다. 이전 DB 는 `jarvis_old_<시각>` 으로 남기고 자동으로 지우지 않는다.
+- **복원**(`restore <파일>`): `jarvis-prod` 를 직접 입력해야 시작한다. 지금 DB 를 백업하고, 새 DB 에 복원해 Jarvis 의 표가 있는지 확인한 다음 두 이름을 한 번에 바꾼다. 앱이 뜨지 않으면 원래 DB 로 되돌린다. 이전 DB 는 `jarvis_old_<시각>` 으로 남기고 자동으로 지우지 않는다.
 
 ### 맥을 깨워 두기
 
@@ -187,7 +189,7 @@ volumes:
 
 - [x] **T1 접근 제한 + 음성 off** (의존 없음) — env, `access.ts`, `proxy.ts`, `trusted-origin` 설정화, `voice_disabled`, `.env.example`, `stage-3.md` Q2. `proxy.ts` 에서 `@jarvis/shared/env`(`server-only`)를 불러올 수 있는지 먼저 확인하고, 안 되면 `env.schema` 를 직접 쓴다.
 - [x] **T2 아이폰 화면** (의존 없음) — manifest, 아이콘 3개, viewport, 안전 영역, 키보드 높이.
-- [ ] **T3 Docker 배포** (T1 다음, `prod.env` 의 키 필요) — 첫 단계로 standalone 이미지가 뜨는지 확인. Dockerfile, compose, `prod.sh`, 백업·복원. 주소와 로그인 이름은 예시 값으로 먼저 검증한다.
+- [x] **T3 Docker 배포** (T1 다음, `prod.env` 의 키 필요) — 첫 단계로 standalone 이미지가 뜨는지 확인. Dockerfile, compose, `prod.sh`, 백업·복원. 주소와 로그인 이름은 예시 값으로 먼저 검증한다.
 - [ ] **T4 전용망 연결 + 문서** (T2·T3 다음, Tailscale·아이폰·PC 필요) — 첫 단계로 **Serve 가 앱에 넘기는 Host 와 `X-Forwarded-*` 를 실제로 확인**한다. Host 가 전용망 이름이 아니면 멈추고 검사 방식을 다시 정한다. 잠자기·자동 시작·매일 백업 설정, `docs/operations.md`, README, `architecture.md`.
 
 ## 완료 기준 (qa가 그대로 실행)
@@ -207,13 +209,13 @@ pc()   { docker ps -q -f label=com.docker.compose.project=jarvis-prod -f label=c
 - [x] **AC3 쓰기 API(T1)**: 같은 서버의 `/api/chat`, `/api/stt`, `/api/tts`, `/api/actions/x` 에 POST, `/api/memories/x` 에 DELETE 를 `$H`·`$L` 로 보냄 → `origin` 없음과 `https://evil.example` 은 모두 403. `req -X POST -H "$H" -H "$L" -H "$O" -H "$J" -d '{}' $B/api/chat` → 400(검사 통과 후 본문 오류). 같은 헤더로 `/api/tts` 에 `{"text":"안녕"}` → 503, 본문에 `voice_disabled`, `voice_usage_daily` 그대로.
 - [x] **AC4 개발 모드 회귀(T1)**: fake dev 에서 2b단계 AC2~AC7, 6단계 AC5 통과. `req -H 'host: evil.example:3000' localhost:3000/chat` → 403. `bun run lint`, `bun run typecheck`, `bun run test` exit 0, 테스트 550개보다 많음.
 - [x] **AC5 화면 정보(T2)**: fake dev 의 `/manifest.webmanifest` 에 `"display":"standalone"`, `"start_url":"/chat"`. `/chat` HTML 에 `viewport-fit=cover`, `apple-touch-icon`. `file apps/web/public/*.png` → 180×180, 192×192, 512×512. 브라우저 390×844 에서 가로 스크롤 없음, 입력창 글자 16px 이상.
-- [ ] **AC6 이미지에 비밀값 없음(T3)**: 소스 사본의 루트와 `apps/web` 에 `QA_MARK=qa-secret-marker` 를 담은 `.env.local` 을 넣고 이미지 2개를 빌드 → `docker run --rm --user 0 --entrypoint sh <이미지> -c 'grep -rl qa-secret-marker / --exclude-dir=proc --exclude-dir=sys'` 0줄, `.env.local` 파일 0개. `docker history --no-trunc` 와 `docker image inspect` 에 `prod.env` 의 키 값 0회(값은 출력하지 않고 건수만). `docker run --rm --entrypoint id jarvis-app:<커밋> -u` → `0` 이 아님.
-- [ ] **AC7 포트(T3)**: `docker port $(pc app)` → `3000/tcp -> 127.0.0.1:3100` 한 줄. `docker port $(pc db)` → 0줄. `curl --max-time 3 http://<맥의 와이파이 IP>:3100/api/health` → 연결 실패. `req http://127.0.0.1:3100/api/health` → 200, `req http://127.0.0.1:3100/chat` → 403.
-- [ ] **AC8 분리(T3)**: 배포 전후 `docker ps --format '{{.Names}} {{.ID}}'` 에서 `jarvis-prod` 가 아닌 줄이 같음. 운영이 켜진 채 `bun run dev`, `bun run build` 를 실행해도 운영 health 200. 개발 채팅 뒤 운영 DB 의 `messages` 건수 그대로. 시험용 프로젝트 이름과 시험용 외부 볼륨으로 띄워 `down -v` → 볼륨이 남음(운영 프로젝트에는 실행하지 않음).
-- [ ] **AC9 자동 복구(T3)**: `docker exec $(pc app) kill 1` 뒤 30초 안에 health 200. `docker stop $(pc db)` → 503, `docker start` 로 다시 켜면 앱 재시작 없이 30초 안에 200. **사용자 확인 뒤** Docker Desktop 재시작 → 손대지 않고 2분 안에 200(다른 프로젝트 컨테이너도 함께 재시작됨).
-- [ ] **AC10 배포·되돌리기(T3)**: `scripts/prod.sh deploy <커밋>` exit 0, `status` 의 커밋이 같음. 빌드가 실패하는 시험 커밋 → exit ≠ 0, 실행 중인 커밋과 백업 수 그대로. health 가 500 인 시험 커밋 → exit ≠ 0, 이전 커밋으로 health 200. `rollback` → 이전 커밋. `prod.env` 를 644 로 바꾸면 거부. 시험 커밋은 main 에 넣지 않는다.
-- [ ] **AC11 백업·복원(T3)**: `prod.sh backup` → 파일 권한 600. 개발 DB 컨테이너의 새 DB `jarvis_restore_test` 에 복원 → `conversations`·`messages`·`memos`·`memories` 건수가 운영과 같음. 확인 뒤 그 DB 만 지움. `prod.sh restore` 에 다른 글을 입력 → 바뀐 것 없음. 백업 16번 뒤 매일 백업 14개.
-- [ ] **AC12 로그(T3)**: `qa-log-marker` 가 든 메시지를 올바른 헤더로 보낸 뒤 `docker logs` 의 app·db 출력에 0회, `prod.env` 의 키 값 0회(건수만). 두 컨테이너의 `HostConfig.LogConfig` 가 `10m`·`3`.
+- [x] **AC6 이미지에 비밀값 없음(T3)**: 소스 사본의 루트와 `apps/web` 에 `QA_MARK=qa-secret-marker` 를 담은 `.env.local` 을 넣고 이미지 2개를 빌드 → `docker run --rm --user 0 --entrypoint sh <이미지> -c 'grep -rl qa-secret-marker / --exclude-dir=proc --exclude-dir=sys'` 0줄, `.env.local` 파일 0개. `docker history --no-trunc` 와 `docker image inspect` 에 `prod.env` 의 키 값 0회(값은 출력하지 않고 건수만). `docker run --rm --entrypoint id jarvis-prod-app:<커밋> -u` → `0` 이 아님.
+- [x] **AC7 포트(T3)**: `docker port $(pc app)` → `3000/tcp -> 127.0.0.1:3100` 한 줄. `docker port $(pc db)` → 0줄. `curl --max-time 3 http://<맥의 와이파이 IP>:3100/api/health` → 연결 실패. `req http://127.0.0.1:3100/api/health` → 200, `req http://127.0.0.1:3100/chat` → 403.
+- [x] **AC8 분리(T3)**: 배포 전후 `docker ps --format '{{.Names}} {{.ID}}'` 에서 `jarvis-prod` 가 아닌 줄이 같음. 운영이 켜진 채 `bun run dev`, `bun run build` 를 실행해도 운영 health 200. 개발 채팅 뒤 운영 DB 의 `messages` 건수 그대로. 시험용 프로젝트 이름과 시험용 외부 볼륨으로 띄워 `down -v` → 볼륨이 남음(운영 프로젝트에는 실행하지 않음).
+- [ ] **AC9 자동 복구(T3)**: `docker exec $(pc app) node -e 'process.kill(1)'` 뒤 30초 안에 health 200. `docker stop $(pc db)` → 503, `docker start` 로 다시 켜면 앱 재시작 없이 30초 안에 200. **사용자 확인 뒤** Docker Desktop 재시작 → 손대지 않고 2분 안에 200(다른 프로젝트 컨테이너도 함께 재시작됨).
+- [x] **AC10 배포·되돌리기(T3)**: `scripts/prod.sh deploy <커밋>` exit 0, `status` 의 커밋이 같음. 빌드가 실패하는 시험 커밋 → exit ≠ 0, 실행 중인 커밋과 백업 수 그대로. health 가 500 인 시험 커밋 → exit ≠ 0, 이전 커밋으로 health 200. `rollback` → 이전 커밋. `prod.env` 를 644 로 바꾸면 거부. 시험 커밋은 main 에 넣지 않는다.
+- [x] **AC11 백업·복원(T3)**: `prod.sh backup` → 파일 권한 600. 개발 DB 컨테이너의 새 DB `jarvis_restore_test` 에 복원 → `conversations`·`messages`·`memos`·`memories` 건수가 운영과 같음. 확인 뒤 그 DB 만 지움. `prod.sh restore` 에 다른 글을 입력 → 바뀐 것 없음. 백업 16번 뒤 매일 백업 14개. 배포 백업이 5개일 때 가장 오래된 것으로 복원해도 그 파일이 남음.
+- [x] **AC12 로그(T3)**: `qa-log-marker` 가 든 메시지를 올바른 헤더로 보낸 뒤 `docker logs` 의 app·db 출력에 0회, `prod.env` 의 키 값 0회(건수만). 두 컨테이너의 `HostConfig.LogConfig` 가 `10m`·`3`.
 - [ ] **AC13 Funnel 꺼짐(T4)**: `tailscale serve status --json` 에 `127.0.0.1:3100` 이 있고 `AllowFunnel` 이 `true` 인 항목 0개. 맥 브라우저에서 전용망 주소의 `/chat` 이 열림.
 - [ ] **AC14 접속(T4) [아이폰][PC]**: 맥은 전원에 꽂고 열어 둔 채 화면이 꺼진 지 15분 뒤, 아이폰은 Wi-Fi 를 끄고 Tailscale 을 켬 → 채팅 화면. "안녕" → 답이 나뉘어 나타나며 끝까지 옴. 메모 저장 → 삭제 카드의 "삭제" → "삭제했어요". PC 에서도 같은 대화가 보임. 아이폰의 Tailscale 을 끄면 열리지 않음. 맥을 덮으면 몇 분 뒤 끊기는지, 다시 열면 몇 초 만에 되는지, 그때 보이는 화면을 이 문서에 기록.
 - [ ] **AC15 아이폰 화면(T4) [아이폰]**: 홈 화면에 추가 → 아이콘과 이름 "Jarvis", 주소창 없이 `/chat` 이 열림. 입력창을 눌러도 확대되지 않고 입력창과 보내기 버튼이 키보드 위에 보임. 상단 막대와 입력창이 노치·홈 표시줄에 가리지 않음.

@@ -10,7 +10,17 @@ if (existsSync(rootEnvFile)) {
   process.loadEnvFile(rootEnvFile);
 }
 
+// 운영 이미지를 만들 때만 필요한 파일을 모아 담는다. `next start` 와는 함께 쓸 수 없어 평소에는 끈다.
+const standalone: NextConfig =
+  process.env.JARVIS_STANDALONE === "1"
+    ? {
+        output: "standalone",
+        outputFileTracingRoot: fileURLToPath(new URL("../..", import.meta.url)),
+      }
+    : {};
+
 const nextConfig: NextConfig = {
+  ...standalone,
   transpilePackages: [
     "@jarvis/db",
     "@jarvis/llm",
