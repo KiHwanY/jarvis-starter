@@ -4,9 +4,11 @@ import {
   addMessage,
   addTokens,
   createConversation,
+  findMemo,
   getConversation,
   getCurrentUserId,
   insertMemo,
+  listActions,
   listMemos,
   listMessages,
   reserveRequest,
@@ -15,6 +17,7 @@ import {
 import { getProvider } from "@jarvis/llm/provider";
 import { env } from "@jarvis/shared/env";
 import {
+  createDeleteMemoTool,
   createListMemosTool,
   createRegistry,
   createSaveMemoTool,
@@ -33,6 +36,7 @@ function getTools(): ToolRegistry {
     getCurrentTimeTool,
     createSaveMemoTool({ insertMemo }),
     createListMemosTool({ listMemos }),
+    createDeleteMemoTool({ findMemo }),
     createWebSearchTool({ getClient: getSearchClient }),
   ]);
   return registry;
@@ -53,6 +57,7 @@ export function createChatDeps(): ChatDeps {
     createConversation,
     listMessages,
     addMessage,
+    listActions,
     saveAssistantTurn,
     reserveRequest,
     addTokens,

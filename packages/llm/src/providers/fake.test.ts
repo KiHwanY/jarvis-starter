@@ -57,6 +57,7 @@ describe("fake provider tool calls", () => {
   const TOOLS = [
     "save_memo",
     "list_memos",
+    "delete_memo",
     "get_current_time",
     "web_search",
   ].map((name) => ({
@@ -116,6 +117,7 @@ describe("fake provider tool calls", () => {
   it.each([
     ["우유 사기 메모해줘", "save_memo", { content: "우유 사기" }],
     ["메모 목록", "list_memos", {}],
+    ["우유 메모 지워줘", "list_memos", { query: "우유" }],
     ["지금 몇 시야", "get_current_time", {}],
     ["오늘 시간 알려줘", "get_current_time", {}],
     ["자비스 검색해줘", "web_search", { query: "자비스" }],
@@ -147,6 +149,39 @@ describe("fake provider tool calls", () => {
       }),
     );
     expect(noTools.at(-1)).toMatchObject({ stopReason: "end", toolCalls: [] });
+  });
+
+  it.each([
+    ["[1] id: 22222222-2222-4222-8222-222222222222 | 내용: 우유", true],
+    ["조건에 맞는 메모가 없다.", false],
+  ])("asks to delete the first listed memo: %s → %s", async (content, asks) => {
+    const events = await collect(
+      createFakeProvider({ delayMs: 0 }).streamChat(
+        [
+          { role: "user", content: "우유 메모 지워줘" },
+          {
+            role: "assistant",
+            text: "",
+            toolCalls: [{ id: "t1", name: "list_memos", input: {} }],
+          },
+          {
+            role: "tool",
+            results: [{ toolCallId: "t1", content, isError: false }],
+          },
+        ],
+        opts(),
+      ),
+    );
+    expect(events.at(-1)).toMatchObject({
+      toolCalls: asks
+        ? [
+            {
+              name: "delete_memo",
+              input: { memoId: "22222222-2222-4222-8222-222222222222" },
+            },
+          ]
+        : [],
+    });
   });
 
   it("shows more of a list_* result (600 chars)", async () => {

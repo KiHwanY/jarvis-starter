@@ -5,7 +5,8 @@ import {
   type ChatMessage,
   type LlmProvider,
 } from "@jarvis/llm";
-import type { ToolRegistry } from "@jarvis/tools";
+import type { ActionView } from "@jarvis/shared/actions";
+import type { ActionDraft, ToolRegistry } from "@jarvis/tools";
 import {
   type ChatRequest,
   type ChatStreamEvent,
@@ -34,14 +35,22 @@ export interface ChatDeps {
     role: "user";
     content: string;
   }): Promise<{ id: string }>;
+  /** 이 대화의 최근 확인 작업(최신 먼저). LLM 이 진행 상태를 알게 하는 데만 쓴다. */
+  listActions(
+    userId: string,
+    conversationId: string,
+    limit?: number,
+  ): Promise<(ActionView & { createdAt: Date })[]>;
   saveAssistantTurn(turn: {
+    userId: string;
     conversationId: string;
     content: string;
     inputTokens: number;
     outputTokens: number;
     model: string;
     toolCalls: readonly ToolCallLog[];
-  }): Promise<{ id: string }>;
+    actions: readonly ActionDraft[];
+  }): Promise<{ id: string; actions: ActionView[] }>;
   reserveRequest(
     userId: string,
     limits: { requests: number; tokens: number },
@@ -68,6 +77,7 @@ export type ChatResult =
 
 const HISTORY_LIMIT = 40;
 const TITLE_LENGTH = 40;
+const RECENT_ACTIONS_LIMIT = 5;
 
 function titleOf(message: string): string {
   return Array.from(message).slice(0, TITLE_LENGTH).join("");
@@ -120,6 +130,11 @@ export async function runChat(
     content: input.message,
   });
   const history = await deps.listMessages(conversationId, HISTORY_LIMIT);
+  const recentActions = await deps.listActions(
+    deps.userId,
+    conversationId,
+    RECENT_ACTIONS_LIMIT,
+  );
   const context = buildContext(
     history.map((m) => ({ role: m.role, content: m.content })),
   );
@@ -137,6 +152,7 @@ export async function runChat(
       system: buildSystemPrompt({
         now: reservedAt,
         inputMode: input.inputMode,
+        actions: recentActions,
       }),
       userId: deps.userId,
       conversationId,
@@ -162,15 +178,18 @@ export async function runChat(
       return;
     }
     if (result === null) return; // 오류 이벤트는 루프가 이미 냈다(abort 면 보낼 곳이 없음).
+    let actions: ActionView[];
     try {
-      await deps.saveAssistantTurn({
+      ({ actions } = await deps.saveAssistantTurn({
+        userId: deps.userId,
         conversationId,
         content: result.text,
         inputTokens: result.inputTokens,
         outputTokens: result.outputTokens,
         model: result.model,
         toolCalls: result.toolCalls,
-      });
+        actions: result.actions,
+      }));
     } catch (error) {
       deps.log(
         `[chat] persist failed: ${error instanceof Error ? error.name : "unknown"}`,
@@ -178,6 +197,7 @@ export async function runChat(
       yield chatErrorEvent("upstream");
       return;
     }
+    for (const action of actions) yield { type: "action", action };
     yield { type: "done" };
   }
 

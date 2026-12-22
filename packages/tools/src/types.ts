@@ -1,4 +1,5 @@
 import type { ToolSpec } from "@jarvis/llm";
+import type { ConfirmActionKind } from "@jarvis/shared/actions";
 import type { z } from "zod";
 
 export interface ToolContext {
@@ -18,7 +19,7 @@ export interface Tool<I, O> {
   description: string;
   /** .strict() 객체 스키마. 모델이 보낸 입력은 반드시 이걸로 검증한 뒤 execute 에 넘긴다. */
   inputSchema: z.ZodType<I>;
-  /** 되돌리기 어려운 동작이면 true. true 인 툴은 확인 기능이 생길 때까지 실행되지 않는다(fail-closed). */
+  /** 되돌리기 어려운 동작이면 true. true 면 실행되지 않는다(fail-closed). 확인 절차에 연결하려면 defineConfirmTool 을 쓴다. */
   requiresConfirmation: boolean;
   /** true 면 결과를 wrapUntrusted 로 감싸 LLM 에 전달한다(외부 데이터). */
   untrustedOutput: boolean;
@@ -36,6 +37,21 @@ export type ToolRunOutcome =
   | { kind: "invalid_input"; paths: string[] }
   | { kind: "blocked" };
 
+/** 확인 카드 초안. 문구는 서버가 DB 의 실제 대상으로 만든다. */
+export interface ActionDraft {
+  kind: ConfirmActionKind;
+  targetId: string;
+  /** 실행할 때 대상이 그대로인지 비교하는 값. */
+  fingerprint: string;
+  detail: string;
+  caption: string;
+}
+
+export type ToolPrepareOutcome =
+  | { kind: "ready"; draft: ActionDraft; summary: string }
+  | { kind: "invalid_input"; paths: string[] }
+  | { kind: "not_found" };
+
 /** 제네릭을 지운 등록 형태. Map 에 서로 다른 툴을 담기 위해 쓴다(any 금지 대응). */
 export interface RegisteredTool {
   name: string;
@@ -47,11 +63,13 @@ export interface RegisteredTool {
    * requiresConfirmation 툴은 여기서도 실행 없이 blocked 를 돌려준다(이중 방어).
    */
   run(rawInput: unknown, ctx: ToolContext): Promise<ToolRunOutcome>;
+  /** runTool 전용, 읽기만 한다. requiresConfirmation 툴의 확인 카드 초안을 만든다. 없으면 blocked. */
+  prepare?(rawInput: unknown, ctx: ToolContext): Promise<ToolPrepareOutcome>;
 }
 
 export type ToolRegistry = ReadonlyMap<string, RegisteredTool>;
 
-export type ToolRunStatus = "ok" | "error" | "blocked";
+export type ToolRunStatus = "ok" | "error" | "blocked" | "confirm_requested";
 
 export type ToolErrorCode =
   | "unknown_tool"
@@ -60,7 +78,8 @@ export type ToolErrorCode =
   | "aborted"
   | "tool_failed"
   | "too_many_calls"
-  | "confirmation_required";
+  | "confirmation_required"
+  | "target_not_found";
 
 export interface ToolRunResult {
   status: ToolRunStatus;
@@ -70,4 +89,6 @@ export interface ToolRunResult {
   modelContent: string;
   summary: string;
   durationMs: number;
+  /** confirm_requested 일 때만. */
+  draft?: ActionDraft;
 }

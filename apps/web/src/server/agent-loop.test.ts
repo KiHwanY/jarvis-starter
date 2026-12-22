@@ -6,6 +6,7 @@ import {
   type StreamChatOptions,
 } from "@jarvis/llm";
 import {
+  createDeleteMemoTool,
   createRegistry,
   createSaveMemoTool,
   defineTool,
@@ -18,6 +19,7 @@ import type { ChatStreamEvent } from "../lib/chat-types";
 import {
   type AgentLoopDeps,
   type AgentLoopResult,
+  CONFIRM_REPLY_TEXT,
   EMPTY_REPLY_TEXT,
   MAX_LLM_CALLS,
   runAgentLoop,
@@ -145,6 +147,7 @@ describe("runAgentLoop", () => {
           durationMs: expect.any(Number),
         },
       ],
+      actions: [],
     });
     // 두 번째 호출에는 툴 턴과 tool_result 가 붙는다
     const second = calls[1]?.messages ?? [];
@@ -499,5 +502,67 @@ describe("runAgentLoop", () => {
       summary: "실행되지 않음",
     });
     expect(result?.text).toBe("메모를");
+  });
+
+  describe("confirmation requests", () => {
+    const deleteCall = (n: number) => ({
+      name: "delete_memo",
+      input: { memoId: `00000000-0000-4000-8000-00000000000${n}` },
+    });
+    const deleteTool = () =>
+      createDeleteMemoTool({
+        findMemo: async (_userId, id) => ({
+          id,
+          content: "우유",
+          createdAt: new Date(0),
+          fingerprint: "f",
+        }),
+      });
+
+    it("makes at most 3 cards per turn; the 4th request gets too_many_calls", async () => {
+      const { provider, calls } = spyProvider([
+        { toolCalls: [deleteCall(1), deleteCall(2)] },
+        { toolCalls: [deleteCall(3), deleteCall(4)] },
+        { text: "확인해 주세요." },
+      ]);
+      const { result } = await drive(
+        runAgentLoop(USER, signal(), makeDeps(provider, [deleteTool()])),
+      );
+      expect(result?.actions).toHaveLength(3);
+      expect(result?.toolCalls.map((t) => t.status)).toEqual([
+        "confirm_requested",
+        "confirm_requested",
+        "confirm_requested",
+        "error",
+      ]);
+      expect(calls[2]?.messages.at(-1)).toMatchObject({
+        results: [
+          { isError: false },
+          { isError: true, content: '{"error":"too_many_calls"}' },
+        ],
+      });
+    });
+
+    it("makes one card when the same target is requested twice", async () => {
+      const { provider } = spyProvider([
+        { toolCalls: [deleteCall(1), deleteCall(1)] },
+        { text: "확인" },
+      ]);
+      const { result } = await drive(
+        runAgentLoop(USER, signal(), makeDeps(provider, [deleteTool()])),
+      );
+      expect(result?.actions).toHaveLength(1);
+    });
+
+    it("never says it is done when the model returns an empty reply", async () => {
+      const { provider } = spyProvider([
+        { toolCalls: [deleteCall(1)] },
+        { text: "" },
+      ]);
+      const { result } = await drive(
+        runAgentLoop(USER, signal(), makeDeps(provider, [deleteTool()])),
+      );
+      expect(result?.text).toBe(CONFIRM_REPLY_TEXT);
+    });
   });
 });

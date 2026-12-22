@@ -15,6 +15,23 @@ describe("buildSystemPrompt", () => {
     expect(prompt).not.toContain(VOICE_PROMPT_SUFFIX);
   });
 
+  it("tells the state of recent confirmations without any target content", () => {
+    const action = {
+      kind: "delete_memo" as const,
+      status: "pending" as const,
+      createdAt: NOW,
+      detail: "비밀 메모",
+    };
+    const prompt = buildSystemPrompt({ now: NOW, actions: [action] });
+    expect(prompt).toContain(
+      "- 메모 삭제, 2026년 12월 23일 (수) 오전 12:30 요청: 확인 대기 중",
+    );
+    expect(prompt).not.toContain("비밀 메모");
+    expect(buildSystemPrompt({ now: NOW, actions: [] })).toBe(
+      buildSystemPrompt({ now: NOW }),
+    );
+  });
+
   it("treats text like no inputMode and appends the voice rules for voice", () => {
     const text = buildSystemPrompt({ now: NOW, inputMode: "text" });
     expect(text).toBe(buildSystemPrompt({ now: NOW }));

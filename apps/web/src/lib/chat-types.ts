@@ -1,3 +1,4 @@
+import { actionViewSchema } from "@jarvis/shared/actions";
 import { z } from "zod";
 
 /** 사용자 메시지 상한. 음성 인식 결과도 이 길이에 맞춘다. */
@@ -18,7 +19,13 @@ export const chatErrorCodeSchema = z.enum([
   "daily_limit", // 툴 루프 도중 일일 한도 초과
 ]);
 
-export const toolStatusSchema = z.enum(["running", "ok", "error", "blocked"]);
+export const toolStatusSchema = z.enum([
+  "running",
+  "ok",
+  "error",
+  "blocked",
+  "confirm_requested",
+]);
 export type ToolStatus = z.infer<typeof toolStatusSchema>;
 
 /** NDJSON 응답의 한 줄(Q6). 클라이언트는 받은 줄을 이 스키마로 검증한다(외부 입력). */
@@ -32,6 +39,8 @@ export const chatStreamEventSchema = z.discriminatedUnion("type", [
     status: toolStatusSchema,
     summary: z.string().max(500).optional(), // 끝났을 때만
   }),
+  // 저장까지 끝난 확인 대기 작업. done 바로 앞에 온다.
+  z.object({ type: z.literal("action"), action: actionViewSchema }),
   z.object({ type: z.literal("done") }),
   z.object({
     type: z.literal("error"),

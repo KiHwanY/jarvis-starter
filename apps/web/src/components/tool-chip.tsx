@@ -13,6 +13,7 @@ const TOOL_LABELS: Record<string, string> = {
   get_current_time: "현재 시간",
   list_memos: "메모 조회",
   save_memo: "메모 저장",
+  delete_memo: "메모 삭제",
   web_search: "웹 검색",
 };
 
@@ -21,6 +22,7 @@ const STATUS_LABELS: Record<ToolStatus, string> = {
   ok: "완료",
   error: "오류",
   blocked: "실행 안 함",
+  confirm_requested: "확인 요청",
 };
 
 /** 툴 실행 표시. 요약에는 사용자·모델 입력이 섞이므로 텍스트 노드로만 렌더링한다(HTML 미해석). */

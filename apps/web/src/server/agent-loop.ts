@@ -9,6 +9,7 @@ import {
   type ToolResultPart,
 } from "@jarvis/llm";
 import {
+  type ActionDraft,
   runTool,
   type ToolRegistry,
   type ToolRunResult,
@@ -23,7 +24,10 @@ import {
 /** 한 턴(사용자 메시지 1개)의 상한(Q4). 마지막 호출은 toolChoice "none" 이라 루프가 끝난다. */
 export const MAX_LLM_CALLS = 4;
 export const MAX_TOOL_CALLS_PER_RESPONSE = 3;
+/** 한 턴에 띄울 수 있는 확인 카드 수. 많으면 사용자가 읽지 않고 누르기 쉽다. */
+export const MAX_CONFIRMATIONS_PER_TURN = 3;
 export const TURN_DEADLINE_MS = 90_000;
+export const CONFIRM_REPLY_TEXT = "아래에서 확인해 주세요.";
 export const EMPTY_REPLY_TEXT = "답변을 만들지 못했어요. 다시 시도해 주세요.";
 
 export interface AgentLoopDeps {
@@ -65,6 +69,8 @@ export interface AgentTurn {
   outputTokens: number;
   model: string;
   toolCalls: ToolCallLog[];
+  /** 사용자 확인을 기다리는 작업. 턴이 저장될 때 함께 저장한다. */
+  actions: ActionDraft[];
 }
 
 /** 끝까지 갔으면 AgentTurn, 오류·abort 로 멈췄으면 null(이미 error 이벤트를 냈거나 보낼 곳이 없음). */
@@ -91,6 +97,7 @@ export async function* runAgentLoop(
   const specs = [...deps.registry.values()].map((tool) => tool.spec);
   const messages: LlmMessage[] = [...context];
   const toolLogs: ToolCallLog[] = [];
+  const drafts: ActionDraft[] = [];
   let text = "";
   let inputTokens = 0;
   let outputTokens = 0;
@@ -209,7 +216,11 @@ export async function* runAgentLoop(
       for (const [index, toolCall] of done.toolCalls.entries()) {
         if (turnSignal.aborted) break; // 남은 툴은 돌지 않는다(어차피 이 턴은 저장하지 않음)
         const result =
-          index < MAX_TOOL_CALLS_PER_RESPONSE
+          index < MAX_TOOL_CALLS_PER_RESPONSE &&
+          !(
+            deps.registry.get(toolCall.name)?.requiresConfirmation === true &&
+            drafts.length >= MAX_CONFIRMATIONS_PER_TURN
+          )
             ? await runTool(deps.registry, toolCall, {
                 userId: deps.userId,
                 conversationId: deps.conversationId,
@@ -218,6 +229,16 @@ export async function* runAgentLoop(
                 signal: turnSignal,
               })
             : toolErrorResult("too_many_calls");
+        const { draft } = result;
+        // 같은 대상을 두 번 요청해도 카드는 한 장만 만든다.
+        if (
+          draft !== undefined &&
+          !drafts.some(
+            (d) => d.kind === draft.kind && d.targetId === draft.targetId,
+          )
+        ) {
+          drafts.push(draft);
+        }
         deps.log(
           `[tool] ${toolCall.name} ${result.status}${result.errorCode === undefined ? "" : ` ${result.errorCode}`} ${result.durationMs}ms`,
         );
@@ -232,7 +253,8 @@ export async function* runAgentLoop(
         results.push({
           toolCallId: toolCall.id,
           content: result.modelContent,
-          isError: result.status !== "ok",
+          isError:
+            result.status !== "ok" && result.status !== "confirm_requested",
         });
         running.delete(toolCall.id);
         yield {
@@ -270,12 +292,19 @@ export async function* runAgentLoop(
 
   // 빈 assistant 메시지를 저장하면 다음 턴에 공급자가 거부할 수 있다(빈 content). 대체 문구를 보내고 저장한다.
   if (text.trim() === "") {
-    text =
-      toolLogs.length > 0
-        ? `요청을 처리했어요. (${toolLogs.map((t) => t.summary).join(", ")})`
-        : EMPTY_REPLY_TEXT;
+    if (drafts.length > 0) text = CONFIRM_REPLY_TEXT;
+    else if (toolLogs.length > 0) {
+      text = `요청을 처리했어요. (${toolLogs.map((t) => t.summary).join(", ")})`;
+    } else text = EMPTY_REPLY_TEXT;
     yield { type: "delta", text };
   }
 
-  return { text, inputTokens, outputTokens, model, toolCalls: toolLogs };
+  return {
+    text,
+    inputTokens,
+    outputTokens,
+    model,
+    toolCalls: toolLogs,
+    actions: drafts,
+  };
 }

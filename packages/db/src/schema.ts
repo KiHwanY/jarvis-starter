@@ -127,7 +127,44 @@ export const toolCallStatus = pgEnum("tool_call_status", [
   "ok",
   "error",
   "blocked",
+  "confirm_requested",
 ]);
+
+/** expired 는 저장하지 않고 expires_at 으로 계산한다. */
+export const pendingActionStatus = pgEnum("pending_action_status", [
+  "pending",
+  "done",
+  "cancelled",
+  "stale",
+]);
+
+/** 사용자가 화면에서 확인해야 실행되는 작업(2b단계). assistant 메시지와 함께 저장한다. */
+export const pendingActions = pgTable(
+  "pending_actions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    kind: text("kind").notNull(),
+    // 대상을 지운 뒤에도 기록이 남아야 해서 FK 를 걸지 않는다.
+    targetId: uuid("target_id").notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    detail: text("detail").notNull(),
+    caption: text("caption").notNull(),
+    status: pendingActionStatus("status").notNull().default("pending"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => [index("pending_actions_message_seq_idx").on(t.messageId, t.seq)],
+);
 
 /** assistant 메시지별 툴 실행 기록. 출력 원문(검색 결과 등)은 저장하지 않는다(Q5). */
 export const toolCalls = pgTable(
@@ -157,4 +194,5 @@ export type ConversationSummary = Pick<
   "id" | "title" | "updatedAt"
 >;
 export type Memo = typeof memos.$inferSelect;
+export type PendingAction = typeof pendingActions.$inferSelect;
 export type StoredToolCall = typeof toolCalls.$inferSelect;

@@ -1,12 +1,15 @@
 import "server-only";
+import type { ActionView } from "@jarvis/shared/actions";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "./client";
+import { insertPendingActions, type NewPendingAction } from "./pending-actions";
 import {
   type Conversation,
   type ConversationSummary,
   conversations,
   messages,
   type StoredMessage,
+  type StoredToolCall,
   toolCalls,
 } from "./schema";
 
@@ -88,7 +91,7 @@ export function addMessage(message: NewMessage): Promise<{ id: string }> {
   });
 }
 
-export type ToolCallStatus = "ok" | "error" | "blocked";
+export type ToolCallStatus = StoredToolCall["status"];
 
 export interface ToolCallRecord {
   seq: number;
@@ -100,18 +103,21 @@ export interface ToolCallRecord {
 }
 
 export interface AssistantTurn {
+  userId: string;
   conversationId: string;
   content: string;
   inputTokens: number;
   outputTokens: number;
   model: string;
   toolCalls: readonly ToolCallRecord[];
+  /** 이 턴에서 사용자 확인을 기다리는 작업. */
+  actions: readonly NewPendingAction[];
 }
 
-/** assistant 메시지와 그 턴의 툴 실행 기록을 한 트랜잭션으로 저장하고 대화 updated_at 을 갱신한다. */
+/** assistant 메시지와 그 턴의 툴 실행 기록·확인 대기 작업을 한 트랜잭션으로 저장하고 대화 updated_at 을 갱신한다. */
 export function saveAssistantTurn(
   turn: AssistantTurn,
-): Promise<{ id: string }> {
+): Promise<{ id: string; actions: ActionView[] }> {
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(messages)
@@ -139,11 +145,16 @@ export function saveAssistantTurn(
         })),
       );
     }
+    const actions = await insertPendingActions(
+      tx,
+      { userId: turn.userId, messageId: row.id },
+      turn.actions,
+    );
     await tx
       .update(conversations)
       .set({ updatedAt: sql`now()` })
       .where(eq(conversations.id, turn.conversationId));
-    return row;
+    return { id: row.id, actions };
   });
 }
 

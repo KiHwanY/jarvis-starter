@@ -29,6 +29,7 @@ export interface FakeProviderOptions {
 const TOOL_RESULT_PREVIEW_CHARS = 120;
 /** 목록 결과는 앞부분이 untrusted 안내문이라 더 길게 보여 준다. */
 const LIST_RESULT_PREVIEW_CHARS = 600;
+const DELETE_MEMO_PHRASE = "메모 지워줘";
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -64,20 +65,36 @@ function before(text: string, keyword: string): string {
 
 /**
  * 키워드 모드(curl·qa 용): 해당 툴이 주어졌고 toolChoice 가 none 이 아닐 때만 툴을 부른다.
- * 순서: "메모해줘" → save_memo, "메모 목록" → list_memos, "몇 시"/"시간" → get_current_time, "검색" → web_search.
+ * 순서: "메모해줘" → save_memo, "메모 목록" → list_memos, "<검색어> 메모 지워줘" → list_memos → delete_memo, "몇 시"/"시간" → get_current_time, "검색" → web_search.
  */
 function keywordTurn(
   messages: readonly LlmMessage[],
   opts: StreamChatOptions,
 ): FakeTurn {
+  const toolsEnabled = opts.toolChoice !== "none";
+  const has = (name: string) =>
+    toolsEnabled && (opts.tools ?? []).some((t) => t.name === name);
   const last = messages.at(-1);
   if (last?.role === "tool") {
     const first = last.results[0]?.content ?? "";
     const previous = messages.at(-2);
-    const isList =
-      previous !== undefined &&
-      "toolCalls" in previous &&
-      previous.toolCalls[0]?.name.startsWith("list_");
+    const calledName =
+      previous !== undefined && "toolCalls" in previous
+        ? previous.toolCalls[0]?.name
+        : undefined;
+    const isList = calledName?.startsWith("list_") === true;
+    const request = messages.findLast(isUserMessage)?.content ?? "";
+    const targetId = /id: ([0-9a-f-]{36})/.exec(first)?.[1];
+    if (
+      calledName === "list_memos" &&
+      request.includes(DELETE_MEMO_PHRASE) &&
+      targetId !== undefined &&
+      has("delete_memo")
+    ) {
+      return {
+        toolCalls: [{ name: "delete_memo", input: { memoId: targetId } }],
+      };
+    }
     const previewChars = isList
       ? LIST_RESULT_PREVIEW_CHARS
       : TOOL_RESULT_PREVIEW_CHARS;
@@ -85,15 +102,20 @@ function keywordTurn(
       text: `가짜 응답(도구 결과): ${Array.from(first).slice(0, previewChars).join("")}`,
     };
   }
-  const toolsEnabled = opts.toolChoice !== "none";
-  const has = (name: string) =>
-    toolsEnabled && (opts.tools ?? []).some((t) => t.name === name);
   if (last !== undefined && isUserMessage(last)) {
     const text = last.content;
     if (text.includes("메모해줘") && has("save_memo")) {
       return {
         toolCalls: [
           { name: "save_memo", input: { content: before(text, "메모해줘") } },
+        ],
+      };
+    }
+    if (text.includes(DELETE_MEMO_PHRASE) && has("list_memos")) {
+      const query = before(text, DELETE_MEMO_PHRASE);
+      return {
+        toolCalls: [
+          { name: "list_memos", input: query === "" ? {} : { query } },
         ],
       };
     }

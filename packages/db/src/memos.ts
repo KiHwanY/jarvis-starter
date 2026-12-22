@@ -1,6 +1,7 @@
 import "server-only";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "./client";
+import { memoFingerprint } from "./fingerprint";
 import { type Memo, memos } from "./schema";
 
 /** 메모 1건 저장. 길이(1~1000자)는 툴의 Zod 검증과 DB CHECK 가 이중으로 막는다. */
@@ -40,4 +41,24 @@ export function listMemos(
     )
     .orderBy(desc(memos.createdAt), desc(memos.id))
     .limit(limit);
+}
+
+/** 소유자가 다르거나 없으면 null. fingerprint 는 확인 카드의 대상이 그대로인지 비교할 때 쓴다. */
+export async function findMemo(
+  userId: string,
+  id: string,
+): Promise<
+  (Pick<Memo, "id" | "content" | "createdAt"> & { fingerprint: string }) | null
+> {
+  const [row] = await db
+    .select({
+      id: memos.id,
+      content: memos.content,
+      createdAt: memos.createdAt,
+    })
+    .from(memos)
+    .where(and(eq(memos.id, id), eq(memos.userId, userId)));
+  return row === undefined
+    ? null
+    : { ...row, fingerprint: memoFingerprint(row) };
 }

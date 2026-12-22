@@ -164,6 +164,8 @@ export function ChatView({
             });
           } else if (ev.type === "done") {
             terminal = "done";
+          } else if (ev.type === "action") {
+            // 확인 카드는 2b단계 T3 에서 그린다.
           } else {
             // 부분 응답은 화면에 남기고 오류 문구를 보여준다(Q9).
             terminal = "error";

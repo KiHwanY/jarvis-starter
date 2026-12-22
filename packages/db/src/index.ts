@@ -15,7 +15,14 @@ export {
   type ToolCallStatus,
 } from "./conversations";
 export { kstDay } from "./kst-day";
-export { insertMemo, listMemos } from "./memos";
+export { findMemo, insertMemo, listMemos } from "./memos";
+export {
+  listActions,
+  type NewPendingAction,
+  type ResolveResult,
+  resolvePendingAction,
+  type StoredAction,
+} from "./pending-actions";
 export * from "./schema";
 export {
   addTokens,

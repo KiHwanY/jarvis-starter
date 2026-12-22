@@ -4,12 +4,29 @@ import {
   LlmError,
   type LlmProvider,
 } from "@jarvis/llm";
-import { createRegistry, createSaveMemoTool } from "@jarvis/tools";
+import {
+  createDeleteMemoTool,
+  createListMemosTool,
+  createRegistry,
+  createSaveMemoTool,
+} from "@jarvis/tools";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatStreamEvent } from "../lib/chat-types";
 import { type ChatDeps, type ChatResult, runChat } from "./chat";
 
 const CONV_ID = "11111111-1111-4111-8111-111111111111";
+const ACTION_ID = "33333333-3333-4333-8333-333333333333";
+const MEMO_ID = "22222222-2222-4222-8222-222222222222";
+
+function memoTools() {
+  const memo = { id: MEMO_ID, content: "우유", createdAt: new Date(0) };
+  return createRegistry([
+    createListMemosTool({ listMemos: async () => [memo] }),
+    createDeleteMemoTool({
+      findMemo: async () => ({ ...memo, fingerprint: "f" }),
+    }),
+  ]);
+}
 
 function makeDeps(overrides: Partial<ChatDeps> = {}) {
   const stored: ChatMessage[] = [];
@@ -22,13 +39,24 @@ function makeDeps(overrides: Partial<ChatDeps> = {}) {
     getConversation: vi.fn(async () => ({ id: CONV_ID })),
     createConversation: vi.fn(async () => ({ id: CONV_ID })),
     listMessages: vi.fn(async () => [...stored]),
+    listActions: vi.fn(async () => []),
     addMessage: vi.fn(async (m) => {
       stored.push({ role: m.role, content: m.content });
       return { id: `m${stored.length}` };
     }),
-    saveAssistantTurn: vi.fn(async (t) => {
+    saveAssistantTurn: vi.fn<ChatDeps["saveAssistantTurn"]>(async (t) => {
       stored.push({ role: "assistant", content: t.content });
-      return { id: `m${stored.length}` };
+      return {
+        id: `m${stored.length}`,
+        actions: t.actions.map((a) => ({
+          id: ACTION_ID,
+          kind: a.kind,
+          detail: a.detail,
+          caption: a.caption,
+          status: "pending" as const,
+          expiresAt: "2026-12-17T15:09:59.000Z",
+        })),
+      };
     }),
     reserveRequest: vi.fn(async () => ({ ok: true as const })),
     addTokens: vi.fn(async () => {}),
@@ -72,12 +100,14 @@ describe("runChat", () => {
     ]);
     expect(deps.saveAssistantTurn).toHaveBeenCalledTimes(1);
     expect(deps.saveAssistantTurn).toHaveBeenCalledWith({
+      userId: "user-1",
       conversationId: CONV_ID,
       content: text,
       inputTokens: 10,
       outputTokens: 10,
       model: "fake",
       toolCalls: [],
+      actions: [],
     });
     // 예약 시각을 그대로 넘겨 같은 KST 날짜에 합산한다
     expect(deps.addTokens).toHaveBeenCalledWith(
@@ -320,4 +350,71 @@ describe("runChat", () => {
     expect(reserveRequest).toHaveBeenCalledTimes(2);
     expect(deps.saveAssistantTurn).not.toHaveBeenCalled();
   });
+
+  it("asks for confirmation: saves the draft with the turn, then action → done", async () => {
+    const { deps } = makeDeps({ getTools: memoTools });
+    const evs = await events(
+      await runChat({ message: "우유 메모 지워줘" }, signal(), deps),
+    );
+    expect(
+      evs.flatMap((e) =>
+        e.type === "tool" && e.status !== "running" ? [e.status] : [],
+      ),
+    ).toEqual(["ok", "confirm_requested"]);
+    expect(evs.slice(-2)).toEqual([
+      {
+        type: "action",
+        action: expect.objectContaining({ id: ACTION_ID, detail: "우유" }),
+      },
+      { type: "done" },
+    ]);
+    expect(deps.saveAssistantTurn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-1",
+        actions: [expect.objectContaining({ targetId: MEMO_ID })],
+      }),
+    );
+  });
+
+  it.each(["llm", "limit", "abort", "save"] as const)(
+    "a turn that fails after the request (%s) leaves no action",
+    async (failure) => {
+      const client = new AbortController();
+      const inner = createFakeProvider({ delayMs: 0 });
+      let calls = 0;
+      const { deps } = makeDeps({
+        getTools: memoTools,
+        getProvider: () => ({
+          name: "flaky",
+          streamChat(messages, opts) {
+            calls += 1;
+            if (calls === 3 && failure === "llm") throw new Error("down");
+            if (calls === 3 && failure === "abort") client.abort();
+            return inner.streamChat(messages, opts);
+          },
+        }),
+      });
+      if (failure === "limit") {
+        vi.mocked(deps.reserveRequest)
+          .mockResolvedValueOnce({ ok: true })
+          .mockResolvedValueOnce({ ok: true })
+          .mockResolvedValue({ ok: false, reason: "requests" });
+      }
+      if (failure === "save") {
+        vi.mocked(deps.saveAssistantTurn).mockRejectedValue(new Error("db"));
+      }
+      const evs = await events(
+        await runChat({ message: "우유 메모 지워줘" }, client.signal, deps),
+      );
+      expect(evs).toContainEqual(
+        expect.objectContaining({ status: "confirm_requested" }),
+      );
+      expect(evs.some((e) => e.type === "action" || e.type === "done")).toBe(
+        false,
+      );
+      expect(deps.saveAssistantTurn).toHaveBeenCalledTimes(
+        failure === "save" ? 1 : 0,
+      );
+    },
+  );
 });
