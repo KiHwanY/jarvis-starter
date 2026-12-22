@@ -10,6 +10,11 @@ import {
   settleFailedTurn,
   upsertTool,
 } from "../lib/chat-messages";
+import {
+  createAddressOnlyState,
+  isAddressOnly,
+  withoutMark,
+} from "../lib/history-mark";
 import { createNdjsonParser } from "../lib/ndjson";
 import { isInputLocked, shouldRefresh } from "../lib/new-chat";
 
@@ -61,6 +66,13 @@ export function useChat({
   // 화면을 떠나면 진행 중인 요청을 끊어 서버가 LLM 호출을 멈추게 한다.
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  // 저장된 대화 화면이 제대로 열렸으면(답이 성공했거나 새로 읽었으면) 표시를 지운다.
+  useEffect(() => {
+    const state: unknown = window.history.state;
+    if (initialId !== undefined && isAddressOnly(state))
+      window.history.replaceState(withoutMark(Object(state)), "");
+  }, [initialId]);
+
   async function send(message: string) {
     const assistantId = nextId();
     setMessages((prev) => [
@@ -102,7 +114,7 @@ export function useChat({
               conversationIdRef.current = ev.conversationId;
               // 새 대화: 페이지를 다시 그리지 않고 주소만 /chat/{id} 로 바꾼다.
               window.history.replaceState(
-                null,
+                createAddressOnlyState(),
                 "",
                 `/chat/${ev.conversationId}`,
               );
