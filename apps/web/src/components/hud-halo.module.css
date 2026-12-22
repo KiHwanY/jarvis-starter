@@ -1,0 +1,175 @@
+.halo {
+  position: relative;
+  flex-shrink: 0;
+  width: min(52vh, 480px, 86vw);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  transform-style: preserve-3d;
+  transform: perspective(900px) rotateX(var(--tilt-x, 0deg))
+    rotateY(var(--tilt-y, 0deg));
+  transition: transform 0.35s ease-out;
+}
+/* 층마다 앞뒤 거리를 달리해 기울어질 때 깊이가 느껴지게 한다. */
+.energy {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: translateZ(24px);
+  animation: appear 1.2s 0.9s backwards;
+}
+/* 중심에서 퍼져 나가는 파동 */
+.pulse {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--arc);
+  border-radius: 50%;
+  box-shadow: inset 0 0 40px rgb(94 214 255 / 35%);
+  opacity: 0;
+  animation: pulse 4.5s 1.4s ease-out infinite;
+}
+.pulse:nth-child(2) {
+  animation-delay: 2.9s;
+}
+.pulse:nth-child(3) {
+  animation-delay: 4.4s;
+}
+/* 자이로스코프처럼 서로 다른 축으로 도는 입체 고리 */
+.gyro {
+  position: absolute;
+  inset: 9%;
+  transform-style: preserve-3d;
+  animation: appear 1s 1s backwards;
+}
+.gyro div {
+  position: absolute;
+  inset: 0;
+  border: 3px solid transparent;
+  border-color: var(--arc) rgb(94 214 255 / 18%) var(--arc-bright)
+    rgb(94 214 255 / 18%);
+  border-radius: 50%;
+  animation: gyro-a 9s linear infinite;
+}
+.gyro div:nth-child(2) {
+  inset: 5%;
+  border-width: 2px;
+  animation: gyro-b 12s linear infinite;
+}
+.gyro div:nth-child(3) {
+  inset: -4%;
+  border-width: 1.5px;
+  border-color: var(--gold) transparent rgb(255 198 92 / 35%) transparent;
+  animation: gyro-c 15s linear infinite;
+}
+.rings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  stroke: var(--arc);
+}
+.rings g {
+  transform-origin: 200px 200px;
+}
+/* 회전은 transform, 시동은 scale·opacity 라서 두 애니메이션이 서로 덮어쓰지 않는다. */
+.far {
+  animation:
+    spin 38s linear infinite,
+    gather 1.1s 0.55s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+.scale {
+  animation:
+    spin 90s linear infinite reverse,
+    gather 1s 0.4s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+.near {
+  animation:
+    spin 18s linear infinite,
+    gather 0.9s 0.25s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+.cross {
+  animation: appear 0.6s 1.3s backwards;
+}
+.dot {
+  fill: var(--arc-bright);
+  stroke: none;
+}
+.gold {
+  fill: var(--gold);
+}
+.sweep {
+  position: absolute;
+  inset: 5%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0turn 0.72turn,
+    rgb(94 214 255 / 4%) 0.76turn,
+    rgb(94 214 255 / 30%) 1turn
+  );
+  animation:
+    spin 5s linear infinite,
+    appear 1s 1.2s backwards;
+}
+/* 구체(position: absolute)의 기준은 .halo 전체다. */
+.center {
+  display: grid;
+  place-items: center;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes pulse {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.3);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+@keyframes gyro-a {
+  from {
+    transform: rotateX(72deg) rotateZ(0deg);
+  }
+  to {
+    transform: rotateX(72deg) rotateZ(360deg);
+  }
+}
+@keyframes gyro-b {
+  from {
+    transform: rotateY(68deg) rotateX(14deg) rotateZ(360deg);
+  }
+  to {
+    transform: rotateY(68deg) rotateX(14deg) rotateZ(0deg);
+  }
+}
+@keyframes gyro-c {
+  from {
+    transform: rotateZ(35deg) rotateX(66deg) rotateZ(0deg);
+  }
+  to {
+    transform: rotateZ(35deg) rotateX(66deg) rotateZ(360deg);
+  }
+}
+@keyframes gather {
+  from {
+    scale: 1.7;
+    opacity: 0;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .halo {
+    transform: none;
+  }
+}

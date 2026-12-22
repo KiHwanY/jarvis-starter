@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { z } from "zod";
 import {
   addAction,
@@ -11,6 +11,7 @@ import {
   upsertTool,
 } from "../lib/chat-messages";
 import { createNdjsonParser } from "../lib/ndjson";
+import { isInputLocked, shouldRefresh } from "../lib/new-chat";
 
 /** 서버 JSON 오류 본문(외부 입력)에서 사용자용 문구만 받는다. */
 const errorBodySchema = z.object({ message: z.string() });
@@ -21,6 +22,11 @@ let localId = 0;
 function nextId(): string {
   localId += 1;
   return `local-${localId}`;
+}
+
+/** 이 화면에서 방금 생긴 메시지인지(DB 에서 복원한 것이 아닌지). */
+export function isLocalId(id: string): boolean {
+  return id.startsWith("local-");
 }
 
 /** 서버 오류 응답(JSON)에서 사용자에게 보여줄 문구만 꺼낸다. */
@@ -48,6 +54,7 @@ export function useChat({
   const [messages, setMessages] = useState<ChatViewMessage[]>(initialMessages);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, startRefresh] = useTransition();
   const conversationIdRef = useRef<string | undefined>(initialId);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -84,7 +91,6 @@ export function useChat({
 
       const parser = createNdjsonParser();
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-      const startedNew = conversationIdRef.current === undefined;
       let terminal: "done" | "error" | undefined;
       let finished = false;
       while (!finished) {
@@ -127,13 +133,8 @@ export function useChat({
       if (terminal !== "done") {
         setMessages((prev) => settleFailedTurn(prev, assistantId));
       }
-      // 완료든 오류든, 새 대화가 생겼거나 답이 저장됐으면 사이드바(대화 목록)를 갱신한다.
-      if (
-        terminal === "done" ||
-        (startedNew && conversationIdRef.current !== undefined)
-      ) {
-        router.refresh();
-      }
+      // 사이드바(대화 목록)를 갱신한다. 새 대화는 이때 /chat/{id} 화면으로 새로 만들어진다.
+      if (shouldRefresh(terminal)) startRefresh(() => router.refresh());
     } catch {
       if (!controller.signal.aborted) setError(GENERIC_ERROR);
       setMessages((prev) => settleFailedTurn(prev, assistantId));
@@ -143,5 +144,14 @@ export function useChat({
     }
   }
 
-  return { messages, pending, error, send };
+  return {
+    messages,
+    pending: isInputLocked({
+      sending: pending,
+      refreshing,
+      startedNew: initialId === undefined,
+    }),
+    error,
+    send,
+  };
 }

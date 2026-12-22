@@ -1,0 +1,61 @@
+/* 자비스 HUD: 어두운 남색 바탕, 청록 발광선, 금색은 "확인 필요", 붉은색은 "위험·오류"에만 쓴다. */
+:root {
+  color-scheme: dark;
+  --bg: #030a12;
+  --panel: rgb(9 27 43 / 72%);
+  --panel-solid: #071724;
+  --line: rgb(94 214 255 / 22%);
+  --line-strong: rgb(94 214 255 / 55%);
+  --arc: #5ed6ff;
+  --arc-bright: #d9f6ff;
+  --text: #d8ecf6;
+  --muted: #86aabd;
+  --gold: #ffc65c;
+  --danger: #ff8577;
+  --font: "Apple SD Gothic Neo", "Pretendard", system-ui, sans-serif;
+  --font-hud:
+    "SF Mono", ui-monospace, "Menlo", "Apple SD Gothic Neo", monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background:
+    linear-gradient(rgb(94 214 255 / 4%) 1px, transparent 1px) 0 0 / 100% 44px,
+    linear-gradient(90deg, rgb(94 214 255 / 4%) 1px, transparent 1px) 0 0 / 44px
+    100%,
+    radial-gradient(ellipse at 60% 35%, #0a2a40 0%, var(--bg) 65%) fixed;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+}
+
+/* 시스템의 "동작 줄이기" 설정이면 모든 움직임을 끈다. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    /* biome-ignore lint/complexity/noImportantStyles: 모듈마다 정한 애니메이션을 한곳에서 끈다. */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: 위와 같다. */
+    transition: none !important;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--arc);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}

@@ -1,46 +1,304 @@
 .shell {
   display: flex;
-  min-height: 100vh;
-  font-family: system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+  height: 100dvh;
+  overflow: hidden;
 }
 .sidebar {
-  width: 260px;
+  position: relative;
+  width: 280px;
   flex-shrink: 0;
-  border-right: 1px solid #e5e5e5;
-  padding: 16px;
-  box-sizing: border-box;
-  overflow-y: auto;
-  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 16px 14px;
+  border-right: 1px solid var(--line-strong);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgb(94 214 255 / 20%), transparent 45%),
+    repeating-linear-gradient(rgb(94 214 255 / 3%) 0 1px, transparent 1px 4px),
+    linear-gradient(90deg, rgb(5 18 30 / 88%), rgb(10 36 56 / 80%));
 }
-.newChat {
-  display: block;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: #1a73e8;
-  color: #fff;
+/* 오른쪽 테두리를 타고 내려가는 빛 */
+.sidebar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -2px;
+  width: 3px;
+  height: 180px;
+  background: linear-gradient(transparent, var(--arc-bright), transparent);
+  box-shadow: 0 0 16px rgb(94 214 255 / 60%);
+  animation: descend 6s linear infinite;
+  pointer-events: none;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-hud);
+  font-size: 1.1rem;
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
   text-decoration: none;
-  text-align: center;
-  margin-bottom: 16px;
+  color: var(--arc-bright);
+  text-shadow: 0 0 16px rgb(94 214 255 / 80%);
+}
+/* 이름 옆 눈금선 */
+.brand::after {
+  content: "";
+  flex: 1;
+  height: 9px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--arc) 0 2px,
+    transparent 2px 7px
+  );
+  mask: linear-gradient(90deg, #000, transparent);
+}
+/* 테두리는 뒤에서 도는 빛(::before)을 안쪽 판(::after)이 1.5px 남기고 가려서 만든다. */
+.newChat {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 13px 16px;
+  background: rgb(94 214 255 / 50%);
+  clip-path: polygon(
+    14px 0,
+    100% 0,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    0 100%,
+    0 14px
+  );
+  color: var(--arc-bright);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  text-shadow: 0 0 12px rgb(94 214 255 / 80%);
+}
+.newChat::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  top: 50%;
+  left: 50%;
+  width: 120%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: conic-gradient(
+    transparent 0 0.3turn,
+    #fff 0.45turn,
+    transparent 0.5turn 0.8turn,
+    var(--gold) 0.95turn,
+    transparent 1turn
+  );
+  animation: spin 4s linear infinite;
+}
+.newChat::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 1.5px;
+  clip-path: inherit;
+  background:
+    radial-gradient(ellipse at 50% 120%, rgb(94 214 255 / 50%), transparent 70%),
+    linear-gradient(#0d3148, #082031);
+  transition: filter 0.2s;
+}
+.newChat:hover::after {
+  filter: brightness(1.7);
+}
+.newChat:focus-visible {
+  outline-offset: -5px;
+}
+.plus {
+  width: 26px;
+  height: 26px;
+  stroke: currentcolor;
+  stroke-width: 2;
+}
+.plus circle {
+  stroke-width: 1.5;
+  transform-origin: 16px 16px;
+  animation: spin 8s linear infinite;
+}
+.newChat:hover .plus circle {
+  animation-duration: 1.5s;
+}
+.label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 -6px;
+  font-size: 0.78rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: var(--arc);
+}
+.label::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: var(--gold);
+  box-shadow: 0 0 10px var(--gold);
+  transform: rotate(45deg);
+}
+.label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--line-strong), transparent);
 }
 .list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 4px 6px 24px 0;
+  counter-reset: item;
+  scrollbar-color: rgb(94 214 255 / 30%) transparent;
+  mask: linear-gradient(#000 calc(100% - 40px), transparent);
 }
+.item {
+  counter-increment: item;
+}
+/* 왼쪽 세로선에 마름모가 꿰인 타임라인 */
 .item a {
-  display: block;
-  padding: 8px 10px;
-  border-radius: 6px;
-  color: inherit;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 24px;
+  background:
+    linear-gradient(var(--line-strong), var(--line-strong)) 7px 0 / 1px 100%
+    no-repeat;
+  color: #a5c6d7;
+  font-size: 0.9rem;
   text-decoration: none;
+  transition:
+    color 0.2s,
+    padding 0.2s;
+}
+.item a::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--arc);
+  background: #071724;
+  transform: rotate(45deg);
+}
+.item a::after {
+  content: counter(item, decimal-leading-zero) / "";
+  order: -1;
+  font-family: var(--font-hud);
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.item span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.item a:hover {
-  background: #f3f3f3;
+.item a:hover,
+.item a[aria-current="page"] {
+  padding-left: 30px;
+  background:
+    linear-gradient(var(--line-strong), var(--line-strong)) 7px 0 / 1px 100%
+    no-repeat,
+    linear-gradient(90deg, rgb(94 214 255 / 26%), transparent) 14px 0 no-repeat;
+  color: var(--arc-bright);
+}
+.item a:hover::before,
+.item a[aria-current="page"]::before {
+  background: var(--arc-bright);
+  box-shadow: 0 0 12px 2px var(--arc);
+}
+.item a[aria-current="page"] {
+  font-weight: 600;
+  text-shadow: 0 0 12px rgb(94 214 255 / 60%);
+}
+.item a[aria-current="page"]::before {
+  border-color: var(--gold);
+  background: var(--gold);
+  box-shadow: 0 0 12px 2px rgb(255 198 92 / 70%);
+}
+/* 목록 상자가 바깥으로 나간 초점 테두리를 자르므로 안쪽에 그린다. */
+.item a:focus-visible {
+  outline-offset: -2px;
 }
 .main {
+  position: relative;
   flex: 1;
   min-width: 0;
+  min-height: 0;
+}
+/* 화면 네 귀퉁이의 조준 틀 */
+.main::before {
+  --corner: linear-gradient(var(--arc), var(--arc)) no-repeat;
+  content: "";
+  position: absolute;
+  inset: 8px;
+  background:
+    var(--corner) 0 0 / 44px 2px,
+    var(--corner) 0 0 / 2px 44px,
+    var(--corner) 100% 0 / 44px 2px,
+    var(--corner) 100% 0 / 2px 44px,
+    var(--corner) 0 100% / 44px 2px,
+    var(--corner) 0 100% / 2px 44px,
+    var(--corner) 100% 100% / 44px 2px,
+    var(--corner) 100% 100% / 2px 44px;
+  filter: drop-shadow(0 0 6px var(--arc));
+  pointer-events: none;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes descend {
+  from {
+    transform: translateY(-180px);
+  }
+  to {
+    transform: translateY(100dvh);
+  }
+}
+@media (max-width: 720px) {
+  .shell {
+    flex-direction: column;
+  }
+  .sidebar {
+    width: auto;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    border-right: none;
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .sidebar::after,
+  .main::before,
+  .label {
+    display: none;
+  }
+  .brand {
+    flex: 1;
+  }
+  .newChat {
+    padding: 7px 18px;
+  }
+  .list {
+    flex: 0 0 100%;
+    max-height: 84px;
+    padding-bottom: 12px;
+    mask: linear-gradient(#000 calc(100% - 16px), transparent);
+  }
 }

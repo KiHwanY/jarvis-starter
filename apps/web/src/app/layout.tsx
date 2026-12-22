@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { HudBackdrop } from "../components/hud-backdrop";
+import "./globals.css";
 
 export const metadata = {
   title: "Jarvis",
@@ -7,7 +9,10 @@ export const metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <body>
+        <HudBackdrop />
+        {children}
+      </body>
     </html>
   );
 }

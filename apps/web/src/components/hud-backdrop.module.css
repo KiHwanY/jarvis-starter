@@ -1,0 +1,84 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.aurora {
+  position: absolute;
+  inset: -30%;
+  background:
+    radial-gradient(
+      ellipse 32% 24% at 38% 34%,
+      rgb(38 150 255 / 34%),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 28% 30% at 68% 58%,
+      rgb(0 226 214 / 20%),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 20% 16% at 64% 28%,
+      rgb(120 92 255 / 24%),
+      transparent
+    );
+  animation: drift 26s ease-in-out infinite alternate;
+}
+/* 지평선 쪽으로 사라지는 격자 바닥이 앞으로 흘러온다. */
+.floor {
+  position: absolute;
+  bottom: 0;
+  left: -60%;
+  width: 220%;
+  height: 110vh;
+  overflow: hidden;
+  transform: perspective(420px) rotateX(64deg);
+  transform-origin: 50% 100%;
+  mask: linear-gradient(transparent 5%, #000 80%);
+}
+.grid {
+  position: absolute;
+  inset: -64px 0 0;
+  background:
+    linear-gradient(rgb(94 214 255 / 42%) 1.5px, transparent 1.5px) 0 0 / 100%
+    64px,
+    linear-gradient(90deg, rgb(94 214 255 / 42%) 1.5px, transparent 1.5px) 50% 0
+    / 64px 100%;
+  animation: approach 2.6s linear infinite;
+}
+.scan {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 160px;
+  border-bottom: 1px solid rgb(94 214 255 / 40%);
+  background: linear-gradient(transparent, rgb(94 214 255 / 10%));
+  transform: translateY(-160px);
+  animation: scan 9s 1.5s linear infinite;
+}
+@keyframes drift {
+  from {
+    transform: translate(-7%, -4%) rotate(-7deg);
+  }
+  to {
+    transform: translate(8%, 5%) rotate(9deg) scale(1.15);
+  }
+}
+@keyframes approach {
+  to {
+    transform: translateY(64px);
+  }
+}
+@keyframes scan {
+  60%,
+  100% {
+    transform: translateY(100vh);
+  }
+}

@@ -1,22 +1,54 @@
 .card {
-  margin-top: 10px;
-  padding: 12px;
-  border: 1px solid #d5d9e0;
-  border-radius: 10px;
-  background: #fff;
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  background: var(--panel-solid);
   white-space: normal;
+}
+/* 버튼을 기다리는 카드만 금색 모서리로 눈에 띄게 한다. */
+.card[data-pending="true"] {
+  --corner: linear-gradient(var(--gold), var(--gold)) no-repeat;
+  border-color: rgb(255 198 92 / 30%);
+  background:
+    var(--corner) 0 0 / 18px 2px,
+    var(--corner) 0 0 / 2px 18px,
+    var(--corner) 100% 0 / 18px 2px,
+    var(--corner) 100% 0 / 2px 18px,
+    var(--corner) 0 100% / 18px 2px,
+    var(--corner) 0 100% / 2px 18px,
+    var(--corner) 100% 100% / 18px 2px,
+    var(--corner) 100% 100% / 2px 18px,
+    var(--panel-solid);
+}
+.card[data-pending="true"] {
+  animation: alert 1.8s ease-out;
+}
+/* 금빛이 두 번 번쩍여 눈길을 끈다. 크기와 위치는 바꾸지 않는다. */
+@keyframes alert {
+  0%,
+  45% {
+    box-shadow:
+      0 0 0 1px var(--gold),
+      0 0 42px rgb(255 198 92 / 60%);
+  }
+  25%,
+  100% {
+    box-shadow:
+      0 0 0 1px transparent,
+      0 0 0 transparent;
+  }
 }
 .card p {
   margin: 0;
 }
 .title {
   font-weight: 600;
+  color: var(--gold);
 }
 .target {
-  margin-top: 8px;
-  padding: 8px 10px;
-  border-left: 3px solid #c7d2e0;
-  background: #f7f8fa;
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: rgb(94 214 255 / 7%);
 }
 .card > .target:first-child {
   margin-top: 0;
@@ -29,29 +61,35 @@
 }
 .caption {
   font-size: 0.85em;
-  color: #5f6b7a;
+  color: var(--muted);
 }
 .buttons {
   display: flex;
-  gap: 8px;
-  margin-top: 10px;
+  gap: 10px;
+  margin-top: 14px;
 }
 .confirm,
 .cancel {
-  padding: 6px 16px;
-  border-radius: 8px;
+  min-width: 84px;
+  padding: 8px 18px;
   font: inherit;
   cursor: pointer;
 }
 .confirm {
-  border: 1px solid #b3261e;
-  background: #b3261e;
+  border: 1px solid #c8382b;
+  background: #b52a1e;
   color: #fff;
 }
+.confirm:hover {
+  background: #cc3527;
+}
 .cancel {
-  border: 1px solid #ccc;
-  background: #fff;
-  color: inherit;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+}
+.cancel:hover {
+  background: rgb(94 214 255 / 12%);
 }
 .confirm[aria-disabled="true"],
 .cancel[aria-disabled="true"] {
@@ -59,9 +97,9 @@
   cursor: default;
 }
 .card .result:not(:empty) {
-  margin-top: 8px;
+  margin-top: 10px;
 }
 .card .error {
-  margin-top: 8px;
-  color: #b3261e;
+  margin-top: 10px;
+  color: var(--danger);
 }

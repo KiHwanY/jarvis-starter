@@ -1,0 +1,110 @@
+.reactor {
+  position: relative;
+  flex-shrink: 0;
+  color: var(--arc);
+}
+.reactor[data-size="small"] {
+  width: 44px;
+  height: 44px;
+}
+.reactor[data-size="large"] {
+  width: min(33vh, 300px, 54vw);
+  aspect-ratio: 1;
+}
+.reactor::before {
+  content: "";
+  position: absolute;
+  inset: -18%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgb(94 214 255 / 42%) 0%,
+    rgb(94 214 255 / 12%) 38%,
+    transparent 68%
+  );
+  animation: breathe 4s ease-in-out infinite;
+}
+.reactor svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  stroke: currentcolor;
+}
+.reactor g {
+  transform-origin: 100px 100px;
+}
+.outer {
+  animation: spin 60s linear infinite;
+}
+.middle {
+  animation: spin 24s linear infinite reverse;
+}
+.inner {
+  animation: spin 40s linear infinite;
+}
+.fill {
+  fill: var(--arc-bright);
+  stroke: none;
+}
+/* 시동: 코어가 번쩍인 뒤 안쪽 고리부터 차례로 제자리에 맞물린다. */
+.reactor[data-size="large"] .core {
+  animation: ignite 0.9s ease-out backwards;
+}
+.reactor[data-size="large"] .inner {
+  animation:
+    spin 40s linear infinite,
+    lock 0.8s 0.15s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+.reactor[data-size="large"] .middle {
+  animation:
+    spin 24s linear infinite reverse,
+    lock 0.9s 0.3s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+.reactor[data-size="large"] .outer {
+  animation:
+    spin 60s linear infinite,
+    lock 1s 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+.reactor[data-active="true"]::before {
+  animation-duration: 1.1s;
+}
+.reactor[data-active="true"] .outer {
+  animation-duration: 9s;
+}
+.reactor[data-active="true"] .middle {
+  animation-duration: 3s;
+}
+.reactor[data-active="true"] .inner {
+  animation-duration: 6s;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes lock {
+  from {
+    scale: 0.2;
+    rotate: -200deg;
+    opacity: 0;
+  }
+}
+@keyframes ignite {
+  0% {
+    scale: 0;
+  }
+  45% {
+    scale: 1.7;
+    filter: brightness(2) blur(4px);
+  }
+}
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}

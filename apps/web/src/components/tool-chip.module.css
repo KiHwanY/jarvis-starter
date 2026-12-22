@@ -1,21 +1,24 @@
 .chip {
   display: inline-block;
-  font-size: 0.85em;
+  font-size: 0.8rem;
   line-height: 1.4;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid #c7d2e0;
-  background: #fff;
-  color: #3c4a5c;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  background: rgb(94 214 255 / 5%);
+  color: var(--muted);
   white-space: pre-wrap;
   word-break: break-word;
 }
 .chip[data-status="running"] {
-  color: #6b7785;
   border-style: dashed;
+  color: var(--arc);
+}
+.chip[data-status="confirm_requested"] {
+  border-color: rgb(255 198 92 / 45%);
+  color: var(--gold);
 }
 .chip[data-status="error"],
 .chip[data-status="blocked"] {
-  border-color: #e0b4b0;
-  color: #8c1d18;
+  border-color: rgb(255 133 119 / 45%);
+  color: var(--danger);
 }

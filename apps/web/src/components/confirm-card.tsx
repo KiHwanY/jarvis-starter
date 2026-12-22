@@ -89,6 +89,7 @@ export function ConfirmCard({ action: initial, onResolved }: ConfirmCardProps) {
     <section
       ref={cardRef}
       className={styles.card}
+      data-pending={pending}
       aria-label="확인이 필요한 작업"
     >
       {pending && <p className={styles.title}>{TITLES[action.kind]}</p>}
