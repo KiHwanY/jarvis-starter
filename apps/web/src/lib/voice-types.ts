@@ -27,6 +27,7 @@ export const voiceErrorCodeSchema = z.enum([
   "upstream",
   "rate_limited",
   "timeout",
+  "voice_disabled",
   "internal",
 ]);
 export type VoiceErrorCode = z.infer<typeof voiceErrorCodeSchema>;
@@ -48,5 +49,6 @@ export const VOICE_ERROR_MESSAGES: Record<VoiceErrorCode, string> = {
   upstream: "음성 처리 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.",
   rate_limited: "지금 요청이 많아요. 잠시 후 다시 시도해 주세요.",
   timeout: "음성 처리가 너무 오래 걸려 중단했어요. 다시 시도해 주세요.",
+  voice_disabled: "음성 기능이 꺼져 있어요.",
   internal: "음성 처리 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.",
 };

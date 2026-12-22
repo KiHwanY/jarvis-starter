@@ -17,3 +17,18 @@ it.each([
   if (host !== null) headers.set("host", host);
   expect(isTrustedOrigin(headers)).toBe(expected);
 });
+
+it.each([
+  ["https://jarvis.example.ts.net", "jarvis.example.ts.net", true],
+  ["http://jarvis.example.ts.net", "jarvis.example.ts.net", false],
+  ["https://evil.example", "jarvis.example.ts.net", false],
+  ["https://jarvis.example.ts.net", "evil.example", false],
+  ["http://localhost:3000", "localhost:3000", false], // 배포하면 전용망 주소로만
+])("deployed: origin %s, host %s → %s", (origin, host, expected) => {
+  expect(
+    isTrustedOrigin(
+      new Headers({ origin, host }),
+      "https://jarvis.example.ts.net",
+    ),
+  ).toBe(expected);
+});

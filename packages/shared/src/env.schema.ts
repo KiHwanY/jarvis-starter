@@ -11,6 +11,12 @@ const optionalNonEmpty = <T extends z.ZodType>(schema: T) =>
 const emptyAsDefault = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === "" ? undefined : value), schema);
 
+/** 경로·끝 슬래시·계정 정보 없는 https 주소인지. 브라우저가 보내는 Origin 과 글자 그대로 비교할 수 있는 형태만 받는다. */
+const isHttpsOrigin = (value: string) =>
+  URL.canParse(value) &&
+  value.startsWith("https://") &&
+  new URL(value).origin === value;
+
 /** 서버 전용 환경변수 스키마. server-only 를 import 하지 않는 순수 모듈이라 단위 테스트 대상이다. */
 export const serverEnvSchema = z
   .object({
@@ -18,6 +24,9 @@ export const serverEnvSchema = z
       .enum(["development", "test", "production"])
       .default("development"),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    // 배포 접근 제한. 둘 다 있으면 그 주소와 Tailscale 계정 1개만, 둘 다 없으면 이 컴퓨터에서만 연다.
+    APP_ORIGIN: optionalNonEmpty(z.string().refine(isHttpsOrigin)),
+    APP_ALLOWED_LOGIN: optionalNonEmpty(z.string().regex(/^[\x21-\x7e]+$/)),
     // 1단계 LLM 설정. LLM_PROVIDER 는 기본값 없이 명시적으로 선택한다.
     LLM_PROVIDER: z.enum(["anthropic", "fake"]),
     ANTHROPIC_API_KEY: optionalNonEmpty(z.string().min(20)),
@@ -31,9 +40,9 @@ export const serverEnvSchema = z
     // 2단계 웹 검색. 기본값 없이 명시적으로 선택한다(Q2).
     WEB_SEARCH_PROVIDER: z.enum(["tavily", "fake"]),
     TAVILY_API_KEY: optionalNonEmpty(z.string().min(20)),
-    // 3단계 음성. 두 공급자 모두 기본값 없이 명시적으로 선택한다(Q2).
-    STT_PROVIDER: z.enum(["elevenlabs", "fake"]),
-    TTS_PROVIDER: z.enum(["elevenlabs", "fake"]),
+    // 3단계 음성. 두 공급자 모두 기본값 없이 명시적으로 선택한다(Q2). off 는 음성 없이 쓴다.
+    STT_PROVIDER: z.enum(["elevenlabs", "fake", "off"]),
+    TTS_PROVIDER: z.enum(["elevenlabs", "fake", "off"]),
     ELEVENLABS_API_KEY: optionalNonEmpty(z.string().min(20)),
     STT_MODEL: optionalNonEmpty(z.string().min(1)),
     TTS_MODEL: optionalNonEmpty(z.string().min(1)),
@@ -65,6 +74,18 @@ export const serverEnvSchema = z
     ),
   })
   .superRefine((env, ctx) => {
+    if (
+      (env.APP_ORIGIN === undefined) !==
+      (env.APP_ALLOWED_LOGIN === undefined)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: [
+          env.APP_ORIGIN === undefined ? "APP_ORIGIN" : "APP_ALLOWED_LOGIN",
+        ],
+        message: "APP_ORIGIN and APP_ALLOWED_LOGIN must be set together",
+      });
+    }
     if (
       env.LLM_PROVIDER === "anthropic" &&
       env.ANTHROPIC_API_KEY === undefined

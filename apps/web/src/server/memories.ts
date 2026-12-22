@@ -5,6 +5,8 @@ import { isTrustedOrigin } from "./trusted-origin";
 /** 기억 삭제 API 가 쓰는 외부 의존성. 테스트에서는 mock 으로 바꾼다. */
 export interface MemoryDeps {
   userId: string;
+  /** 배포 주소(APP_ORIGIN). 없으면 이 컴퓨터에서 연 화면만 허용한다. */
+  appOrigin: string | undefined;
   /** 지웠으면 검색에서 뺀 지난 대화 수, 없거나 남의 것이면 null. */
   deleteMemory(
     userId: string,
@@ -34,7 +36,7 @@ export async function runDeleteMemory(
   rawId: string,
   deps: MemoryDeps,
 ): Promise<Response> {
-  if (!isTrustedOrigin(request.headers)) {
+  if (!isTrustedOrigin(request.headers, deps.appOrigin)) {
     return errorResponse("forbidden_origin");
   }
   const id = idSchema.safeParse(rawId);

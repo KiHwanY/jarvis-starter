@@ -7,6 +7,7 @@ const deleteMemory = vi.hoisted(() =>
 vi.mock("../../../../server/memories-deps", () => ({
   createMemoryDeps: (): MemoryDeps => ({
     userId: "u",
+    appOrigin: undefined,
     deleteMemory,
     log: () => {},
   }),

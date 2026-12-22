@@ -21,11 +21,15 @@ const webm = (text = "") =>
   Uint8Array.of(...WEBM, ...new TextEncoder().encode(text));
 
 function makeDeps(overrides: Partial<VoiceDeps> = {}) {
+  const stt = createFakeSttClient();
+  const tts = createFakeTtsClient();
+  vi.spyOn(stt, "transcribe");
+  vi.spyOn(tts, "synthesize");
   return {
     userId: "user-1",
     limits: { stt: { requests: 100, seconds: 1800 }, ttsChars: 10_000 },
-    getSttClient: vi.fn(createFakeSttClient),
-    getTtsClient: vi.fn(createFakeTtsClient),
+    getSttClient: () => stt,
+    getTtsClient: () => tts,
     reserveStt: vi.fn(async () => ({ ok: true })),
     addSttSeconds: vi.fn(async () => {}),
     reserveTtsChars: vi.fn(async () => ({ ok: true })),
@@ -168,14 +172,14 @@ describe("runStt", () => {
       const deps = makeDeps();
       await expectError(await runStt(request(), deps), status, error);
       expect(deps.reserveStt).not.toHaveBeenCalled();
-      expect(deps.getSttClient).not.toHaveBeenCalled();
+      expect(deps.getSttClient()?.transcribe).not.toHaveBeenCalled();
     },
   );
 
   it("returns 429 without calling the provider when over the daily limit", async () => {
     const deps = makeDeps({ reserveStt: vi.fn(async () => ({ ok: false })) });
     await expectError(await runStt(audio(), deps), 429, "daily_limit_exceeded");
-    expect(deps.getSttClient).not.toHaveBeenCalled();
+    expect(deps.getSttClient()?.transcribe).not.toHaveBeenCalled();
     expect(deps.addSttSeconds).not.toHaveBeenCalled();
   });
 
@@ -299,7 +303,7 @@ describe("runTts", () => {
       const deps = makeDeps();
       await expectError(await runTts(request(), deps), status, error);
       expect(deps.reserveTtsChars).not.toHaveBeenCalled();
-      expect(deps.getTtsClient).not.toHaveBeenCalled();
+      expect(deps.getTtsClient()?.synthesize).not.toHaveBeenCalled();
     },
   );
 
@@ -312,7 +316,7 @@ describe("runTts", () => {
       429,
       "daily_limit_exceeded",
     );
-    expect(deps.getTtsClient).not.toHaveBeenCalled();
+    expect(deps.getTtsClient()?.synthesize).not.toHaveBeenCalled();
   });
 
   it.each(PROVIDER_FAILURES)("maps %s to %i", async (error, status, code) => {
@@ -327,4 +331,16 @@ describe("runTts", () => {
     const deps = makeDeps({ ...hanging, timeoutMs: 20 });
     await expectError(await runTts(json({ text: "가" }), deps), 504, "timeout");
   });
+});
+
+it("refuses before reading the body or counting usage when speech is off", async () => {
+  const deps = makeDeps({ getSttClient: () => null, getTtsClient: () => null });
+  await expectError(await runStt(audio(), deps), 503, "voice_disabled");
+  await expectError(
+    await runTts(json({ text: "안녕" }), deps),
+    503,
+    "voice_disabled",
+  );
+  expect(deps.reserveStt).not.toHaveBeenCalled();
+  expect(deps.reserveTtsChars).not.toHaveBeenCalled();
 });

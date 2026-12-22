@@ -9,6 +9,7 @@ const resolvePendingAction = vi.hoisted(() =>
 vi.mock("../../../../server/actions-deps", () => ({
   createActionDeps: (): ActionDeps => ({
     userId: "u",
+    appOrigin: undefined,
     resolvePendingAction,
     log: () => {},
   }),

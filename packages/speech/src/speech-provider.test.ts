@@ -31,12 +31,18 @@ afterEach(() => {
 describe("speech-provider", () => {
   it("chooses STT and TTS independently and reuses the client", async () => {
     const provider = await load({ ...REAL, TTS_PROVIDER: "fake" });
-    expect(provider.getSttClient().name).toBe("elevenlabs");
-    expect(provider.getTtsClient().name).toBe("fake");
+    expect(provider.getSttClient()?.name).toBe("elevenlabs");
+    expect(provider.getTtsClient()?.name).toBe("fake");
     expect(provider.getSttClient()).toBe(provider.getSttClient());
     expect(
-      (await load({ ...REAL, STT_PROVIDER: "fake" })).getSttClient().name,
+      (await load({ ...REAL, STT_PROVIDER: "fake" })).getSttClient()?.name,
     ).toBe("fake");
+  });
+
+  it("returns null when speech is off", async () => {
+    const provider = await load({ STT_PROVIDER: "off", TTS_PROVIDER: "off" });
+    expect(provider.getSttClient()).toBeNull();
+    expect(provider.getTtsClient()).toBeNull();
   });
 
   it("passes the key and STT model from env", async () => {
@@ -44,7 +50,7 @@ describe("speech-provider", () => {
     const provider = await load(REAL);
     await provider
       .getSttClient()
-      .transcribe(
+      ?.transcribe(
         { audio: Uint8Array.of(1), format: "webm", language: "ko" },
         signal(),
       );
@@ -59,7 +65,7 @@ describe("speech-provider", () => {
       new Response("mp3", { headers: { "content-type": "audio/mpeg" } }),
     );
     const provider = await load(REAL);
-    await provider.getTtsClient().synthesize("안녕", signal());
+    await provider.getTtsClient()?.synthesize("안녕", signal());
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(String(url)).toContain("/text-to-speech/voice123?");
     expect(new Headers(init?.headers).get("xi-api-key")).toBe(KEY);

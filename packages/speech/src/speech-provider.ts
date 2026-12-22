@@ -15,8 +15,9 @@ function required(value: string | undefined, key: string): string {
   return value;
 }
 
-/** env.STT_PROVIDER 에 따라 1회 만든다. ELEVENLABS_API_KEY 는 이 모듈에서만 읽는다. */
-export function getSttClient(): SttClient {
+/** env.STT_PROVIDER 에 따라 1회 만든다. off 면 null. ELEVENLABS_API_KEY 는 이 모듈에서만 읽는다. */
+export function getSttClient(): SttClient | null {
+  if (env.STT_PROVIDER === "off") return null;
   cachedStt ??=
     env.STT_PROVIDER === "fake"
       ? createFakeSttClient()
@@ -27,8 +28,9 @@ export function getSttClient(): SttClient {
   return cachedStt;
 }
 
-/** env.TTS_PROVIDER 에 따라 1회 만든다. */
-export function getTtsClient(): TtsClient {
+/** env.TTS_PROVIDER 에 따라 1회 만든다. off 면 null. */
+export function getTtsClient(): TtsClient | null {
+  if (env.TTS_PROVIDER === "off") return null;
   cachedTts ??=
     env.TTS_PROVIDER === "fake"
       ? createFakeTtsClient()

@@ -23,8 +23,9 @@ import { readLimitedBody } from "./read-limited-body";
 export interface VoiceDeps {
   userId: string;
   limits: { stt: { requests: number; seconds: number }; ttsChars: number };
-  getSttClient(): SttClient;
-  getTtsClient(): TtsClient;
+  /** 설정에서 껐으면(off) null. */
+  getSttClient(): SttClient | null;
+  getTtsClient(): TtsClient | null;
   reserveStt(
     userId: string,
     limits: { requests: number; seconds: number },
@@ -57,6 +58,7 @@ const STATUS: Record<VoiceErrorCode, number> = {
   internal: 500,
   upstream: 502,
   rate_limited: 503,
+  voice_disabled: 503,
   timeout: 504,
 };
 
@@ -143,6 +145,8 @@ function toTranscript(raw: string): string {
 /** POST /api/stt: 음성 바이트 → {"text"}. 음성과 인식 결과는 저장하거나 로그에 남기지 않는다(Q8). */
 export function runStt(request: Request, deps: VoiceDeps): Promise<Response> {
   return respond("stt", deps, async () => {
+    const client = deps.getSttClient();
+    if (client === null) throw new VoiceFailure("voice_disabled");
     // Content-Type 검사는 다른 사이트의 몰래 호출(사전 요청 없는 POST)도 막는다.
     const format = parseAudioFormat(request.headers.get("content-type"));
     if (format === null) throw new VoiceFailure("unsupported_media");
@@ -173,9 +177,10 @@ export function runStt(request: Request, deps: VoiceDeps): Promise<Response> {
     let result: SttResult;
     try {
       result = await withDeadline(request, deps, (signal) =>
-        deps
-          .getSttClient()
-          .transcribe({ audio: body.bytes, format, language: "ko" }, signal),
+        client.transcribe(
+          { audio: body.bytes, format, language: "ko" },
+          signal,
+        ),
       );
     } catch (error) {
       // 중간에 끊은 요청도 공급자가 과금할 수 있다. 세지 않으면 긴 파일로 초 한도를 피할 수 있다.
@@ -209,6 +214,8 @@ function parseTtsBody(bytes: Uint8Array): string {
 /** POST /api/tts: 답변 원문 → 음성 바이트. 읽기용 변환과 길이 제한은 여기(서버)에서만 한다. */
 export function runTts(request: Request, deps: VoiceDeps): Promise<Response> {
   return respond("tts", deps, async () => {
+    const client = deps.getTtsClient();
+    if (client === null) throw new VoiceFailure("voice_disabled");
     if (!isJsonRequest(request)) {
       throw new VoiceFailure("unsupported_media");
     }
@@ -228,7 +235,7 @@ export function runTts(request: Request, deps: VoiceDeps): Promise<Response> {
     if (!reserved.ok) throw new VoiceFailure("daily_limit_exceeded");
 
     const { audio, mimeType } = await withDeadline(request, deps, (signal) =>
-      deps.getTtsClient().synthesize(text, signal),
+      client.synthesize(text, signal),
     );
     return new Response(audio, {
       headers: { ...NO_STORE, "Content-Type": mimeType },

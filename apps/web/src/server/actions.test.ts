@@ -20,6 +20,7 @@ function makeDeps(
 ) {
   return {
     userId: "user-1",
+    appOrigin: undefined as string | undefined,
     resolvePendingAction: vi.fn(resolve),
     log: vi.fn<(line: string) => void>(),
   };
@@ -40,6 +41,17 @@ function post(body: string, headers: Record<string, string> = {}): Request {
 const CONFIRM = '{"decision":"confirm"}';
 
 describe("runAction", () => {
+  it("accepts only the deployed address once it is set", async () => {
+    const deps = { ...makeDeps(), appOrigin: "https://jarvis.example.ts.net" };
+    const deployed = post(CONFIRM, {
+      origin: "https://jarvis.example.ts.net",
+      host: "jarvis.example.ts.net",
+    });
+    expect((await runAction(post(CONFIRM), ID, deps)).status).toBe(403);
+    expect(deps.resolvePendingAction).not.toHaveBeenCalled();
+    expect((await runAction(deployed, ID, deps)).status).toBe(200);
+  });
+
   it.each(["confirm", "cancel"] as const)(
     "resolves %s once",
     async (decision) => {

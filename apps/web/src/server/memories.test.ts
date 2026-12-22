@@ -10,22 +10,37 @@ function makeDeps(
 ) {
   return {
     userId: "user-1",
+    appOrigin: undefined as string | undefined,
     deleteMemory: vi.fn(remove),
     log: vi.fn<(line: string) => void>(),
   };
 }
 
-function request(origin: string | null = "http://localhost:3000"): Request {
+function request(
+  origin: string | null = "http://localhost:3000",
+  host = "localhost:3000",
+): Request {
   return new Request(`http://localhost:3000/api/memories/${ID}`, {
     method: "DELETE",
     headers: {
-      host: "localhost:3000",
+      host,
       ...(origin === null ? {} : { origin }),
     },
   });
 }
 
 describe("runDeleteMemory", () => {
+  it("accepts only the deployed address once it is set", async () => {
+    const deps = { ...makeDeps(), appOrigin: "https://jarvis.example.ts.net" };
+    const deployed = request(
+      "https://jarvis.example.ts.net",
+      "jarvis.example.ts.net",
+    );
+    expect((await runDeleteMemory(request(), ID, deps)).status).toBe(403);
+    expect(deps.deleteMemory).not.toHaveBeenCalled();
+    expect((await runDeleteMemory(deployed, ID, deps)).status).toBe(200);
+  });
+
   it("deletes one memory of the current user", async () => {
     const deps = makeDeps();
     const response = await runDeleteMemory(request(), ID, deps);
