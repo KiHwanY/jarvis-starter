@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import type { MemoryDeps } from "../../../../server/memories";
 
 const deleteMemory = vi.hoisted(() =>
-  vi.fn<MemoryDeps["deleteMemory"]>(async () => true),
+  vi.fn<MemoryDeps["deleteMemory"]>(async () => ({ hiddenTurns: 0 })),
 );
 vi.mock("../../../../server/memories-deps", () => ({
   createMemoryDeps: (): MemoryDeps => ({

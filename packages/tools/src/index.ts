@@ -41,6 +41,12 @@ export {
   type SearchErrorCode,
   type SearchResult,
 } from "./search/types";
+export {
+  createSearchConversationsTool,
+  type FoundTurn,
+  MAX_FOUND_TURNS,
+  type SearchConversationsDeps,
+} from "./search-conversations";
 export * from "./types";
 export {
   DEFAULT_UNTRUSTED_MAX_CHARS,

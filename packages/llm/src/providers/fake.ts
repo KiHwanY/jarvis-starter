@@ -44,6 +44,7 @@ const DELETE_FLOWS = [
     idKey: "eventId",
   },
 ] as const;
+const SEARCH_CONVERSATIONS = /지난 대화 (.+) 찾아줘/;
 const CREATE_EVENT = /일정 등록 ([^\s~]+)(?:~(\S+))? (.+)/;
 const LIST_EVENTS = /일정 목록(?: ([^\s~]+)~(\S+))?/;
 
@@ -81,7 +82,7 @@ function before(text: string, keyword: string): string {
 
 /**
  * 키워드 모드(curl·qa 용): 해당 툴이 주어졌고 toolChoice 가 none 이 아닐 때만 툴을 부른다.
- * 순서: "메모해줘" → save_memo, "<내용> 기억해줘" → remember_fact, "기억 확인" → 받은 memory 를 그대로 답함, "메모 목록" → list_memos, "<검색어> 메모(일정) 지워줘" → list_* → delete_*, "일정 등록 <start>[~<end>] <제목>" → create_event, "일정 목록 [<from>~<to>]" → list_events, "몇 시"/"시간" → get_current_time, "검색" → web_search.
+ * 순서: "메모해줘" → save_memo, "<내용> 기억해줘" → remember_fact, "기억 확인" → 받은 memory 를 그대로 답함, "지난 대화 <검색어> 찾아줘" → search_conversations, "메모 목록" → list_memos, "<검색어> 메모(일정) 지워줘" → list_* → delete_*, "일정 등록 <start>[~<end>] <제목>" → create_event, "일정 목록 [<from>~<to>]" → list_events, "몇 시"/"시간" → get_current_time, "검색" → web_search.
  */
 function keywordTurn(
   messages: readonly LlmMessage[],
@@ -98,7 +99,9 @@ function keywordTurn(
       previous !== undefined && "toolCalls" in previous
         ? previous.toolCalls[0]?.name
         : undefined;
-    const isList = calledName?.startsWith("list_") === true;
+    const isList =
+      calledName?.startsWith("list_") === true ||
+      calledName === "search_conversations";
     const request = messages.findLast(isUserMessage)?.content ?? "";
     const targetId = /id: ([0-9a-f-]{36})/.exec(first)?.[1];
     const flow = DELETE_FLOWS.find(
@@ -137,6 +140,17 @@ function keywordTurn(
     }
     if (text.includes("기억 확인")) {
       return { text: opts.memory ?? "기억 없음" };
+    }
+    const past = SEARCH_CONVERSATIONS.exec(text)?.[1]?.trim();
+    if (past !== undefined && has("search_conversations")) {
+      return {
+        toolCalls: [
+          {
+            name: "search_conversations",
+            input: { query: past, keywords: past.split(/\s+/).slice(0, 5) },
+          },
+        ],
+      };
     }
     const flow = DELETE_FLOWS.find((f) => text.includes(f.phrase));
     if (flow !== undefined && has(flow.list)) {

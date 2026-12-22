@@ -94,6 +94,20 @@ describe("memory option", () => {
     expect(await sentMessages(history)).toEqual(history);
   });
 
+  it("fake: 지난 대화 … 찾아줘 searches with each word as a keyword", async () => {
+    const tools = [
+      { name: "search_conversations", description: "", inputSchema: {} },
+    ];
+    expect(
+      (await fakeText("지난 대화 제주도 귤 찾아줘", { tools })).calls,
+    ).toMatchObject([
+      {
+        name: "search_conversations",
+        input: { query: "제주도 귤", keywords: ["제주도", "귤"] },
+      },
+    ]);
+  });
+
   it("fake: 기억 확인 echoes memory, 기억해줘 calls remember_fact, 메모해줘 stays a memo", async () => {
     expect((await fakeText("기억 확인", { memory: MEMORY })).text).toBe(MEMORY);
     expect((await fakeText("기억 확인", {})).text).toBe("기억 없음");

@@ -11,8 +11,11 @@ const reply = (status: number, body: unknown) => {
 
 describe("requestMemoryDelete", () => {
   it("sends DELETE and reports deleted", async () => {
-    const fetchMock = reply(200, { deleted: true });
-    expect(await requestMemoryDelete("id-1")).toEqual({ kind: "deleted" });
+    const fetchMock = reply(200, { hiddenTurns: 2 });
+    expect(await requestMemoryDelete("id-1")).toEqual({
+      kind: "deleted",
+      hiddenTurns: 2,
+    });
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
       "/api/memories/id-1",
       expect.objectContaining({ method: "DELETE" }),

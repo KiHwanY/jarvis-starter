@@ -1,13 +1,15 @@
 import { z } from "zod";
 
 export type DeleteMemoryOutcome =
-  { kind: "deleted" } | { kind: "gone" } | { kind: "error"; message: string };
+  | { kind: "deleted"; hiddenTurns: number }
+  | { kind: "gone" }
+  | { kind: "error"; message: string };
 
 export const DELETE_UNKNOWN_MESSAGE =
   "지웠는지 확인하지 못했어요. 다시 눌러 주세요.";
 
 const TIMEOUT_MS = 15_000;
-const deletedSchema = z.object({ deleted: z.literal(true) });
+const deletedSchema = z.object({ hiddenTurns: z.int().min(0) });
 const errorSchema = z.object({ error: z.string(), message: z.string() });
 
 /** 기억 1건을 지운다. 다시 보내도 안전하다(이미 지워졌으면 gone). */
@@ -20,8 +22,9 @@ export async function requestMemoryDelete(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const body: unknown = await res.json();
-    if (res.ok && deletedSchema.safeParse(body).success) {
-      return { kind: "deleted" };
+    const deleted = deletedSchema.safeParse(body);
+    if (res.ok && deleted.success) {
+      return { kind: "deleted", hiddenTurns: deleted.data.hiddenTurns };
     }
     const failed = errorSchema.safeParse(body);
     if (failed.success) {

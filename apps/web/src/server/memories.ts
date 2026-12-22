@@ -5,8 +5,11 @@ import { isTrustedOrigin } from "./trusted-origin";
 /** 기억 삭제 API 가 쓰는 외부 의존성. 테스트에서는 mock 으로 바꾼다. */
 export interface MemoryDeps {
   userId: string;
-  /** 지웠으면 true, 없거나 남의 것이면 false. */
-  deleteMemory(userId: string, id: string): Promise<boolean>;
+  /** 지웠으면 검색에서 뺀 지난 대화 수, 없거나 남의 것이면 null. */
+  deleteMemory(
+    userId: string,
+    id: string,
+  ): Promise<{ hiddenTurns: number } | null>;
   log(line: string): void;
 }
 
@@ -38,10 +41,10 @@ export async function runDeleteMemory(
   if (!id.success) return errorResponse("invalid_request");
   try {
     const deleted = await deps.deleteMemory(deps.userId, id.data);
-    deps.log(`[memory] delete ${deleted ? "ok" : "not_found"}`);
-    return deleted
-      ? Response.json({ deleted: true }, { headers: NO_STORE })
-      : errorResponse("not_found");
+    deps.log(`[memory] delete ${deleted === null ? "not_found" : "ok"}`);
+    return deleted === null
+      ? errorResponse("not_found")
+      : Response.json(deleted, { headers: NO_STORE });
   } catch (error) {
     deps.log(
       `[memory] delete failed: ${error instanceof Error ? error.name : "unknown"}`,

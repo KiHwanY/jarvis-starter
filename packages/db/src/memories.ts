@@ -1,20 +1,11 @@
 import "server-only";
-import { and, count, desc, eq, sql } from "drizzle-orm";
-import { db } from "./client";
+import { and, count, desc, eq } from "drizzle-orm";
+import { db, limitWait } from "./client";
+import { hideTurnsFromSearch } from "./conversation-search";
 import { type Memory, memories, messages, users } from "./schema";
 
 export type InsertMemoryResult =
   { kind: "saved" | "duplicate"; count: number } | { kind: "full" };
-
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-/**
- * 부르는 쪽이 기다림을 끊어도 쿼리는 계속 돌며 연결을 붙잡는다. DB 쪽에서도 끊어 연결 고갈과,
- * 화면에는 "시간 초과"인데 나중에 저장되는 일을 막는다.
- */
-async function limitWait(tx: Tx): Promise<void> {
-  await tx.execute(sql`set local statement_timeout = '1s'`);
-}
 
 /**
  * 기억 1건 저장. 같은 글이 이미 있으면 duplicate, limit 건이 차 있으면 full(자동으로 지우지 않는다).
@@ -78,17 +69,24 @@ export function listMemories(
   });
 }
 
-/** 사용자가 기억 화면에서 고른 1건을 지운다. 없거나 남의 것이면 false. LLM 툴에 연결하지 않는다. */
-export async function deleteMemory(
+/**
+ * 사용자가 기억 화면에서 고른 1건을 지우고, 그 말이 나온 지난 대화를 검색에서 뺀다(대화 글은 남긴다).
+ * 없거나 남의 것이면 null. LLM 툴에 연결하지 않는다.
+ */
+export function deleteMemory(
   userId: string,
   id: string,
-): Promise<boolean> {
+): Promise<{ hiddenTurns: number } | null> {
   return db.transaction(async (tx) => {
-    await limitWait(tx);
-    const deleted = await tx
+    await limitWait(tx, 10); // 사용자의 모든 메시지를 훑는다. 화면은 15초 기다린다.
+    const [deleted] = await tx
       .delete(memories)
       .where(and(eq(memories.id, id), eq(memories.userId, userId)))
-      .returning({ id: memories.id });
-    return deleted.length > 0;
+      .returning({
+        content: memories.content,
+        sourceMessageId: memories.sourceMessageId,
+      });
+    if (deleted === undefined) return null;
+    return { hiddenTurns: await hideTurnsFromSearch(tx, userId, deleted) };
   });
 }

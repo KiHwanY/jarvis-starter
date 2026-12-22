@@ -1,6 +1,10 @@
 export { db, pingDb } from "./client";
 export { DEFAULT_USER_ID, getCurrentUserId } from "./constants";
 export {
+  type FoundTurn,
+  searchTurnsByKeywords,
+} from "./conversation-search";
+export {
   type AssistantTurn,
   addMessage,
   createConversation,

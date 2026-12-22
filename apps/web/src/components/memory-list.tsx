@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createClickGuard } from "../lib/confirm-state";
-import { requestMemoryDelete } from "../lib/delete-memory";
+import {
+  type DeleteMemoryOutcome,
+  requestMemoryDelete,
+} from "../lib/delete-memory";
 import styles from "./memory-list.module.css";
 
 export interface MemoryView {
@@ -18,6 +21,15 @@ export interface MemoryView {
 interface MemoryListProps {
   memories: readonly MemoryView[];
   max: number;
+}
+
+function deletedNotice(
+  outcome: Exclude<DeleteMemoryOutcome, { kind: "error" }>,
+): string {
+  if (outcome.kind === "gone") return "이미 지워졌어요.";
+  return outcome.hiddenTurns === 0
+    ? "기억을 지웠어요."
+    : `기억을 지웠어요. 지난 대화 ${outcome.hiddenTurns}건도 검색에서 뺐어요.`;
 }
 
 /** 기억 목록과 삭제. 삭제는 줄 안에서 한 번 더 확인하고, 포커스는 안전한 "취소"로 옮긴다. */
@@ -86,9 +98,7 @@ export function MemoryList({ memories, max }: MemoryListProps) {
     }
     setRemoved((prev) => new Set(prev).add(id));
     setConfirming(null);
-    setNotice(
-      outcome.kind === "deleted" ? "기억을 지웠어요." : "이미 지워졌어요.",
-    );
+    setNotice(deletedNotice(outcome));
     noticeRef.current?.focus({ preventScroll: true });
     // 뒤로 가기로 돌아왔을 때 지운 기억이 캐시에서 다시 보이지 않게 한다.
     router.refresh();

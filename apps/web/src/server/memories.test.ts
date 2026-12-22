@@ -3,7 +3,11 @@ import { type MemoryDeps, runDeleteMemory } from "./memories";
 
 const ID = "22222222-2222-4222-8222-222222222222";
 
-function makeDeps(remove: MemoryDeps["deleteMemory"] = async () => true) {
+function makeDeps(
+  remove: MemoryDeps["deleteMemory"] = async () => ({
+    hiddenTurns: 2,
+  }),
+) {
   return {
     userId: "user-1",
     deleteMemory: vi.fn(remove),
@@ -27,7 +31,7 @@ describe("runDeleteMemory", () => {
     const response = await runDeleteMemory(request(), ID, deps);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ deleted: true });
+    expect(await response.json()).toEqual({ hiddenTurns: 2 });
     expect(deps.deleteMemory).toHaveBeenCalledExactlyOnceWith("user-1", ID);
   });
 
@@ -53,7 +57,7 @@ describe("runDeleteMemory", () => {
     const response = await runDeleteMemory(
       request(),
       ID,
-      makeDeps(async () => false),
+      makeDeps(async () => null),
     );
     expect(response.status).toBe(404);
   });

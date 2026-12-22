@@ -57,6 +57,20 @@
       "when": 1797949922327,
       "tag": "0007_memories",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797950548919,
+      "tag": "0008_messages_searchable",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797950549212,
+      "tag": "0009_hide_existing_messages",
+      "breakpoints": true
     }
   ]
 }

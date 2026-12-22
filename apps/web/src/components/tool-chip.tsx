@@ -12,6 +12,7 @@ const TOOL_LABELS: Record<string, string> = {
   list_events: "일정 조회",
   delete_event: "일정 삭제",
   remember_fact: "기억 저장",
+  search_conversations: "지난 대화 검색",
   web_search: "웹 검색",
 };
 

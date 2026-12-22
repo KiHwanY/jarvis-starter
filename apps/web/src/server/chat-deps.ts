@@ -19,6 +19,7 @@ import {
   listMessages,
   reserveRequest,
   saveAssistantTurn,
+  searchTurnsByKeywords,
 } from "@jarvis/db";
 import { getProvider } from "@jarvis/llm/provider";
 import { env } from "@jarvis/shared/env";
@@ -31,6 +32,7 @@ import {
   createRegistry,
   createRememberFactTool,
   createSaveMemoTool,
+  createSearchConversationsTool,
   createWebSearchTool,
   getCurrentTimeTool,
   MAX_MEMORIES,
@@ -52,6 +54,13 @@ function getTools(): ToolRegistry {
     createListEventsTool({ listEvents }),
     createDeleteEventTool({ findEvent }),
     createRememberFactTool({ insertMemory }),
+    createSearchConversationsTool({
+      search: async (options) => ({
+        turns: await searchTurnsByKeywords(options),
+        mode: "keyword",
+        incomplete: false,
+      }),
+    }),
     createWebSearchTool({ getClient: getSearchClient }),
   ]);
   return registry;

@@ -58,6 +58,8 @@ export const messages = pgTable(
     inputTokens: integer("input_tokens"),
     outputTokens: integer("output_tokens"),
     model: text("model"),
+    // 지난 대화 검색에 쓸지(6단계). 글은 두고 검색에서만 뺄 때 false.
+    searchable: boolean("searchable").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
