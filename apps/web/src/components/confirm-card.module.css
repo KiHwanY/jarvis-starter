@@ -1,0 +1,67 @@
+.card {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid #d5d9e0;
+  border-radius: 10px;
+  background: #fff;
+  white-space: normal;
+}
+.card p {
+  margin: 0;
+}
+.title {
+  font-weight: 600;
+}
+.target {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-left: 3px solid #c7d2e0;
+  background: #f7f8fa;
+}
+.card > .target:first-child {
+  margin-top: 0;
+}
+.detail {
+  max-height: 200px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.caption {
+  font-size: 0.85em;
+  color: #5f6b7a;
+}
+.buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.confirm,
+.cancel {
+  padding: 6px 16px;
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.confirm {
+  border: 1px solid #b3261e;
+  background: #b3261e;
+  color: #fff;
+}
+.cancel {
+  border: 1px solid #ccc;
+  background: #fff;
+  color: inherit;
+}
+.confirm[aria-disabled="true"],
+.cancel[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+.card .result:not(:empty) {
+  margin-top: 8px;
+}
+.card .error {
+  margin-top: 8px;
+  color: #b3261e;
+}

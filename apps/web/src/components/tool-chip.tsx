@@ -1,13 +1,6 @@
+import type { ToolChipData } from "../lib/chat-messages";
 import type { ToolStatus } from "../lib/chat-types";
 import styles from "./tool-chip.module.css";
-
-export interface ToolChipData {
-  id: string;
-  name: string;
-  status: ToolStatus;
-  /** 끝났을 때 서버가 준 요약. 예: "메모 저장 · 우유 사기" */
-  summary?: string;
-}
 
 const TOOL_LABELS: Record<string, string> = {
   get_current_time: "현재 시간",
