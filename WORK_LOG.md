@@ -959,3 +959,24 @@
 - 미완료: 실제 아이폰 확인(AC15)은 T4 에서 한다. T3·T4 남음.
 
 ---
+## 2026-12-23 00:31 ~ 00:49 (약 18분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 9 files changed, +683 / -24 |
+| 커밋 | `86532ae` |
+
+### 요청
+- 배포 T3(이 맥의 Docker 배포, 백업, 되돌리기) 구현, 끝나면 커밋하고 푸시.
+
+### 처리 결과
+- `Dockerfile` 과 `compose.prod.yml` 로 운영용 앱과 DB 를 개발용과 분리해 띄운다. 포트는 127.0.0.1 로만 열고, 비밀값은 저장소 밖 `prod.env` 에서만 읽는다. 이미지 빌드 때만 `apps/web/next.config.ts` 가 standalone 출력을 켠다.
+- `scripts/prod.sh` 로 init, deploy, rollback, backup, restore, status, logs, start, stop 을 한다. 빌드나 상태 확인이 실패하면 이전 판을 유지하고, 복원에 실패하면 원래 DB 로 돌아간다.
+- 시험용 프로젝트로 확인하며 고친 것: 끊긴 `docker exec` 때문에 PostgreSQL 전체가 다시 시작하는 문제(`init: true`), DB 실행 설정을 바꿔 배포해도 적용되지 않는 문제.
+- reviewer 차단 1건(복원하려고 고른 백업이 정리 대상이 될 수 있음)을 고치고 재검수 통과. 백업 규칙은 가짜 docker 를 쓰는 `scripts/prod.test.ts`(5개)로 고정했다. 테스트 619개 통과.
+- AC6~8, AC10~12 통과. 시험용 컨테이너, 볼륨, 이미지는 지웠다.
+- 미완료: AC9 의 Docker Desktop 재시작은 다른 프로젝트 컨테이너도 함께 재시작되어 사용자 확인 뒤에 한다. 실제 키로 켜기와 T4 남음.
+
+---
