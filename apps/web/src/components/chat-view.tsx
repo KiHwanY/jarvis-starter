@@ -72,7 +72,11 @@ export function ChatView({ conversationId, initialMessages }: ChatViewProps) {
             {m.tools !== undefined && m.tools.length > 0 && (
               <div className={styles.tools}>
                 {m.tools.map((t) => (
-                  <ToolChip key={t.id} tool={t} />
+                  <ToolChip
+                    key={t.id}
+                    tool={t}
+                    answering={pending && i === messages.length - 1}
+                  />
                 ))}
               </div>
             )}

@@ -39,6 +39,9 @@ export default async function ChatLayout({
           </svg>
           새 대화
         </Link>
+        <Link href="/memory" className={styles.memory}>
+          기억
+        </Link>
         <h2 className={styles.label}>대화 기록</h2>
         <ul className={styles.list}>
           {conversations.map((c) => (

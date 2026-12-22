@@ -22,3 +22,8 @@
   border-color: rgb(255 133 119 / 45%);
   color: var(--danger);
 }
+.link {
+  align-self: center;
+  font-size: 0.8rem;
+  color: var(--arc);
+}

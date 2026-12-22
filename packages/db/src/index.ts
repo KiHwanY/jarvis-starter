@@ -17,6 +17,7 @@ export {
 export { countOverlaps, findEvent, insertEvent, listEvents } from "./events";
 export { kstDay } from "./kst-day";
 export {
+  deleteMemory,
   type InsertMemoryResult,
   insertMemory,
   listMemories,

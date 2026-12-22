@@ -115,6 +115,20 @@
 .newChat:focus-visible {
   outline-offset: -5px;
 }
+.memory {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  color: var(--arc);
+  font-size: 0.92rem;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-decoration: none;
+}
+.memory:hover {
+  border-color: var(--line-strong);
+  background: rgb(94 214 255 / 12%);
+  color: var(--arc-bright);
+}
 .plus {
   width: 26px;
   height: 26px;

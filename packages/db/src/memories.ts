@@ -77,3 +77,18 @@ export function listMemories(
       .limit(limit);
   });
 }
+
+/** 사용자가 기억 화면에서 고른 1건을 지운다. 없거나 남의 것이면 false. LLM 툴에 연결하지 않는다. */
+export async function deleteMemory(
+  userId: string,
+  id: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await limitWait(tx);
+    const deleted = await tx
+      .delete(memories)
+      .where(and(eq(memories.id, id), eq(memories.userId, userId)))
+      .returning({ id: memories.id });
+    return deleted.length > 0;
+  });
+}
