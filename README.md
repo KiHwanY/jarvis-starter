@@ -27,26 +27,83 @@
 - **외부 데이터는 명령이 아니다.** 웹 검색 결과 같은 외부 내용은 `<untrusted_data>` 로 감싸 LLM 에 넘기고, 그 안의 지시는 따르지 않는다(프롬프트 인젝션 방지).
 - **LLM 공급자는 어댑터로 감싼다**(`packages/llm`). 비용 폭주를 막으려고 사용자당 일일 요청·토큰 한도를 둔다.
 
-자세한 내용: [`docs/architecture.md`](docs/architecture.md), 단계별 설계: [`docs/stages/`](docs/stages/)
+자세한 내용: [`docs/architecture.md`](docs/architecture.md), 단계별 계획서: [아래 표](#단계-로드맵과-진행-상황)
 
 ## 단계 로드맵과 진행 상황
 
-| 단계 | 목표 | 상태 |
-| --- | --- | --- |
-| 0. 기반 | 모노레포, Next.js, DB, 린트/테스트 | 완료 |
-| 1. 텍스트 비서 | 채팅 UI, LLM 스트리밍, 대화 저장 | 완료 |
-| 2. 툴 호출 | 현재 시간, 메모 저장, 웹 검색 | 완료 |
-| 3. 음성 입출력 | 버튼 누르고 말하기, STT, TTS | 예정 |
-| 4. 실시간 대화 | VAD, 말 끊기, 스트리밍 TTS | 예정 |
-| 5. 멀티 에이전트 | 라우터 + 전문 에이전트, MCP | 예정 |
-| 6. 메모리 | pgvector 장기 기억, 선호 요약 | 예정 |
-| 7. 확장 | 웨이크 워드, PC 조작, 스마트홈 | 예정 |
+단계마다 계획서를 먼저 쓰고, 승인을 받은 뒤 구현한다. 요구사항·설계·작업 분할·완료 기준(AC)·결정 사항의 원본은 계획서이고, 이 표는 그 목차다.
+
+| 단계 | 목표 | 계획서 | 작업 | 완료 기준 | 상태 |
+| --- | --- | --- | --- | --- | --- |
+| 0. 기반 | 모노레포, Next.js, DB, 린트/테스트 | [stage-0.md](docs/stages/stage-0.md) | 4/4 | 10/10 | 완료 |
+| 1. 텍스트 비서 | 채팅 UI, LLM 스트리밍, 대화 저장 | [stage-1.md](docs/stages/stage-1.md) | 4/4 | 11/11 | 완료 |
+| 2. 툴 호출 | 현재 시간, 메모 저장, 웹 검색 | [stage-2.md](docs/stages/stage-2.md) | 4/4 | 12/12 | 완료 |
+| 3. 음성 입출력 | 버튼 누르고 말하기, STT, TTS | [stage-3.md](docs/stages/stage-3.md) | 1/4 | 2/15 | 진행 중 |
+| 4. 실시간 대화 | VAD, 말 끊기, 스트리밍 TTS | 작성 전 | - | - | 예정 |
+| 5. 멀티 에이전트 | 라우터 + 전문 에이전트, MCP | 작성 전 | - | - | 예정 |
+| 6. 메모리 | pgvector 장기 기억, 선호 요약 | 작성 전 | - | - | 예정 |
+| 7. 확장 | 웨이크 워드, PC 조작, 스마트홈 | 작성 전 | - | - | 예정 |
+
+### 단계별 작업
+
+<details>
+<summary><b>0단계: 기반</b> (완료)</summary>
+
+- [x] T1 모노레포 골격 + 도구
+- [x] T2 환경변수 검증(`packages/shared`)
+- [x] T3 DB 패키지 + 로컬 PostgreSQL
+- [x] T4 웹 앱 + `/api/health`
+
+</details>
+
+<details>
+<summary><b>1단계: 텍스트 비서</b> (완료)</summary>
+
+- [x] T1 LLM 어댑터(`packages/llm`) + 환경변수
+- [x] T2 대화·메시지·사용량 테이블과 저장 함수
+- [x] T3 `POST /api/chat` 스트리밍
+- [x] T4 채팅 화면
+
+</details>
+
+<details>
+<summary><b>2단계: 툴 호출</b> (완료)</summary>
+
+- [x] T1 LLM 어댑터에 툴 호출 추가
+- [x] T2 툴 기반(`packages/tools`) + 현재 시간·메모
+- [x] T3 웹 검색(Tavily)
+- [x] T4 에이전트 루프 + 툴 칩 화면
+
+</details>
+
+<details open>
+<summary><b>3단계: 음성 입출력</b> (진행 중)</summary>
+
+- [x] T1 음성 어댑터(`packages/speech`) + 환경변수
+- [ ] T2 음성 사용량 테이블 + `/api/stt`, `/api/tts`
+- [ ] T3 말하기 버튼, 녹음, 취소, 오류 표시
+- [ ] T4 답변 읽어 주기 + Playwright E2E
+
+</details>
+
+### 문서 목록
+
+| 문서 | 내용 |
+| --- | --- |
+| [docs/architecture.md](docs/architecture.md) | 전체 구조, 디렉터리, 단계 로드맵 |
+| [docs/stages/](docs/stages/) | 단계별 계획서(위 표) |
+| [WORK_LOG.md](WORK_LOG.md) | 작업 기록: 요청, 처리 결과, 커밋, 미완료 항목 |
+| [CLAUDE.md](CLAUDE.md) | 개발 규칙: 작업 방식, 코딩·안전 규칙 |
+
+관리 규칙: 새 계획서를 만들면 표에 링크를 추가한다. 작업이나 완료 기준이 통과하면 계획서의 체크박스와 이 표의 숫자·상태를 같은 커밋에서 고친다.
+
+### 현재 구현 범위
 
 현재 구조(2단계)는 그림의 일부만 구현돼 있다. 웹 채팅 UI → 에이전트 1개(LLM 툴 호출 루프) → 툴 3개(`get_current_time`, `save_memo`, `web_search`) → PostgreSQL 이다.
 
 ## 기술 스택
 
-Bun 모노레포 · Next.js(App Router) + TypeScript(strict) · PostgreSQL + Drizzle ORM · Zod · Vitest · Biome · LLM 어댑터(Anthropic, 개발용 fake)
+Bun 모노레포 · Next.js(App Router) + TypeScript(strict) · PostgreSQL + Drizzle ORM · Zod · Vitest · Biome · LLM 어댑터(Anthropic, 개발용 fake) · 음성 어댑터(ElevenLabs, 개발용 fake)
 
 ## 로컬 실행
 
