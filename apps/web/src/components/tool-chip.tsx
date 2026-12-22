@@ -11,6 +11,7 @@ export interface ToolChipData {
 
 const TOOL_LABELS: Record<string, string> = {
   get_current_time: "현재 시간",
+  list_memos: "메모 조회",
   save_memo: "메모 저장",
   web_search: "웹 검색",
 };

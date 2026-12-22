@@ -16,6 +16,7 @@ import {
   VOICE_ERROR_MESSAGES,
   type VoiceErrorCode,
 } from "../lib/voice-types";
+import { isJsonRequest } from "./is-json";
 import { readLimitedBody } from "./read-limited-body";
 
 /** 음성 라우트가 쓰는 외부 의존성. 테스트에서는 mock 으로 바꾼다. */
@@ -193,12 +194,6 @@ export function runStt(request: Request, deps: VoiceDeps): Promise<Response> {
   });
 }
 
-function isJson(contentType: string | null): boolean {
-  return (
-    contentType?.split(";", 1)[0]?.trim().toLowerCase() === "application/json"
-  );
-}
-
 function parseTtsBody(bytes: Uint8Array): string {
   let raw: unknown;
   try {
@@ -214,7 +209,7 @@ function parseTtsBody(bytes: Uint8Array): string {
 /** POST /api/tts: 답변 원문 → 음성 바이트. 읽기용 변환과 길이 제한은 여기(서버)에서만 한다. */
 export function runTts(request: Request, deps: VoiceDeps): Promise<Response> {
   return respond("tts", deps, async () => {
-    if (!isJson(request.headers.get("content-type"))) {
+    if (!isJsonRequest(request)) {
       throw new VoiceFailure("unsupported_media");
     }
     const body = await withDeadline(request, deps, (signal) =>

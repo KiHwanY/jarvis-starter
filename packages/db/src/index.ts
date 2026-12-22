@@ -15,7 +15,7 @@ export {
   type ToolCallStatus,
 } from "./conversations";
 export { kstDay } from "./kst-day";
-export { insertMemo } from "./memos";
+export { insertMemo, listMemos } from "./memos";
 export * from "./schema";
 export {
   addTokens,

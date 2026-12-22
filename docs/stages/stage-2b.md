@@ -1,6 +1,6 @@
 # Stage 2b: 메모·일정 툴 + 확인 화면
 
-상태: **초안, 사용자 승인 대기.** 음성 없이 글만으로 만들고 검증할 수 있는 작업을 3단계 T3·T4 보다 먼저 한다. 3단계는 T1·T2 까지 끝난 상태로 멈춰 두고, 이 단계 뒤에 T3 부터 이어 간다.
+상태: **설계 승인(2026-12-22, Q1~Q8 추천안 그대로), 구현 중.** 음성 없이 글만으로 만들고 검증할 수 있는 작업을 3단계 T3·T4 보다 먼저 한다. 3단계는 T1·T2 까지 끝난 상태로 멈춰 두고, 이 단계 뒤에 T3 부터 이어 간다.
 
 ## 목표 (한 문장)
 
@@ -247,7 +247,7 @@ export function buildSystemPrompt(o: { now: Date; inputMode?: "text" | "voice"; 
 
 ## 작업 분할 (각 작업은 반나절 이내, 독립 커밋)
 
-- [ ] **T1 메모 조회 + 서버 고정 + 프롬프트** (의존 없음) — `list_memos`·`listMemos`, `buildSystemPrompt`(현재 시각. `chat-input-mode.test.ts` 의 기대값을 이 함수 기준으로 수정), fake `메모 목록`, `--hostname 127.0.0.1`, `/api/chat` 415 와 테스트.
+- [x] **T1 메모 조회 + 서버 고정 + 프롬프트** (의존 없음) — `list_memos`·`listMemos`, `buildSystemPrompt`(현재 시각. `chat-input-mode.test.ts` 의 기대값을 이 함수 기준으로 수정), fake `메모 목록`, `--hostname 127.0.0.1`, `/api/chat` 415 와 테스트.
 - [ ] **T2 확인 기반 + 메모 삭제 API** (T1 다음) — `shared/actions.ts`, `defineConfirmTool`, `runTool` 확장, `pending_actions`·0005, `saveAssistantTurn` 확장, 루프·`action` 이벤트, `delete_memo`, `resolvePendingAction`, `/api/actions/[id]`, `trusted-origin`, 확인 상태 프롬프트, fake `메모 지워줘`. `saveAssistantTurn` 의 반환 형태가 바뀌므로 `chat.test.ts` 등의 mock 도 맞춘다. 테스트: `prepare` 가 있어도 `run` 호출 0회, `prepare` 가 없으면 blocked, 턴 실패 시 저장 0회, 확인 요청 4건째 `too_many_calls`, API 오류 표의 각 코드. 이 작업까지는 화면이 없어 curl 로만 확인한다.
 - [ ] **T3 확인 카드 화면** (T2 다음) — `use-chat.ts` 분리(동작 변경 없음), `confirm-card.tsx`, 칩 상태, 새로고침 복원, 만료·409·네트워크 오류 표시.
 - [ ] **T4 일정 + 문서** (T2 다음) — `events`·0006, `parseKstLocal`, 일정 툴 3개, `resolvePendingAction` 에 일정 삭제 추가, 프롬프트 일정 규칙, fake 일정 문구. 문서: `architecture.md` 로드맵에 2b 행, README 현재 구현 범위(표와 작업 목록은 작업마다 갱신), `stage-3.md` 의 위 문장들.
@@ -267,8 +267,8 @@ D1=$(TZ=Asia/Seoul date -v+1d +%F)
 아래에서 "새 확인 작업"은 `chat "$W 우유 메모해줘" >/dev/null; A=$(chat "$W 메모 지워줘" | aid)` 를 뜻한다. "메모 수"는 `psql "select count(*) from memos where content like '$W%'"`, "작업 상태"는 `psql "select status from pending_actions where id='$A'"` 이다.
 비용 표시: **[LLM 키]** 만 실제 Anthropic 호출이다(전체 약 25회, 2단계 실측 기준 추정 $0.1 미만). 나머지는 키 없이 실행한다.
 
-- [ ] **AC1 127.0.0.1 고정**: `lsof -nP -iTCP:3000 -sTCP:LISTEN` → 주소가 모두 `127.0.0.1:3000`, `*:3000` 0줄. `curl -s -o /dev/null -w '%{http_code}' localhost:3000/api/health` → `200`. `curl -s --max-time 3 "http://$(ipconfig getifaddr en0):3000/api/health"` → 연결 실패(exit ≠ 0, Wi-Fi 가 en0 이 아니면 해당 인터페이스로). `grep -c -- '--hostname 127.0.0.1' apps/web/package.json` → `2`.
-- [ ] **AC2 메모 조회(fake)**: `chat "$W 우유 메모해줘"` 뒤 `chat "메모 목록"` → `list_memos` 의 `ok` 이벤트, delta 를 이은 글에 `<untrusted_data source="list_memos">` 와 `$W 우유` 포함. 단위 테스트: 검색어 `%` 는 `%` 가 든 메모만 찾고, 1,000자 메모 10건이어도 결과가 4,000자 이하이며 id 10개가 모두 있음.
+- [x] **AC1 127.0.0.1 고정**: `lsof -nP -iTCP:3000 -sTCP:LISTEN` → 주소가 모두 `127.0.0.1:3000`, `*:3000` 0줄. `curl -s -o /dev/null -w '%{http_code}' localhost:3000/api/health` → `200`. `curl -s --max-time 3 "http://$(/usr/sbin/ipconfig getifaddr en0):3000/api/health"` → 연결 실패(exit ≠ 0, Wi-Fi 가 en0 이 아니면 해당 인터페이스로). `grep -c -- '--hostname 127.0.0.1' apps/web/package.json` → `2`.
+- [x] **AC2 메모 조회(fake)**: `chat "$W 우유 메모해줘"` 뒤 `chat "메모 목록"` → `list_memos` 의 `ok` 이벤트, delta 를 이은 글에 `<untrusted_data source="list_memos">` 와 `$W 우유` 포함. 검색식은 `psql` 로 확인한다(DB 를 쓰는 자동 테스트가 없음): `$W 100%` 메모를 넣은 뒤 `select count(*) from memos where position(lower('%') in lower(content)) > 0` 이 `like '%\%%'` 건수와 같음. 단위 테스트: 1,000자 메모 10건이어도 결과가 4,000자 이하이며 id 10개가 모두 있음.
 - [ ] **AC3 확인 전에는 삭제 안 됨(fake)**: "새 확인 작업" 의 두 번째 응답 줄 순서가 `list_memos` ok → `delete_memo` `confirm_requested` → delta → `"type":"action"` → `"type":"done"`. `action` 의 `detail` 이 `$W 우유`, `status` 가 `pending`. 메모 수가 삭제 요청 전과 같고 작업 상태 `pending`. 이어서 `{"conversationId":"<같은 대화 id>","message":"응"}` 전송 → 메모 수와 작업 상태 그대로.
 - [ ] **AC4 확인·중복 실행(fake)**: 새 확인 작업 뒤 메모 수를 기록하고 `for i in 1 2 3 4 5; do act "$A" confirm & done; wait` → `200` 1개, `409` 4개. 메모 수는 정확히 1 감소, 작업 상태 `done`, `psql "select detail='' from pending_actions where id='$A'"` = `t`. 한 번 더 `act "$A" confirm` → 409 `not_pending`, `action.status` 는 `done`.
 - [ ] **AC5 취소·만료(fake)**: (a) 새 확인 작업 → `act "$A" cancel` 200 `cancelled` → `act "$A" confirm` 409, 메모 수 그대로. (b) 새 확인 작업 → `psql "update pending_actions set expires_at=now()-interval '1 second' where id='$A'"` → `act "$A" confirm` 409, `action.status` 는 `expired`, 메모 수 그대로.
@@ -295,7 +295,7 @@ D1=$(TZ=Asia/Seoul date -v+1d +%F)
 - **마이그레이션**: `ALTER TYPE … ADD VALUE` 로 넣은 값은 같은 트랜잭션에서 쓸 수 없다. 0005 에서 새 값을 기본값이나 데이터로 쓰지 않는다.
 - **qa 데이터**: AC 가 만든 메모·일정·사용자 행은 개발 DB 에 남는다. 자동 정리 스크립트는 만들지 않는다.
 
-## 열린 질문
+## 결정 사항 (2026-12-22 사용자 승인: 열린 질문 전부 추천안)
 
 - **Q1 확인 유효 시간**: → 추천: **10분**. 잠깐 자리를 비워도 누를 수 있고, 잊고 있던 카드를 나중에 실수로 누르는 일은 막는다. 대안: 1시간, 만료 없음(대상 비교가 있어 엉뚱한 것은 안 지워지지만 오래된 의도가 실행됨).
 - **Q2 일정 삭제를 넣을지**: → 추천: **넣는다**. 날짜를 잘못 알아들은 일정을 고칠 방법이 필요하고, 확인 기반을 그대로 써서 추가 작업이 작다. 대안: 등록·조회만 하고 삭제는 다음으로.

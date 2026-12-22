@@ -58,6 +58,25 @@ describe("POST /api/chat", () => {
     expect(await res.json()).toEqual({ error: "invalid_request" });
   });
 
+  it.each([
+    "text/plain",
+    "text/plain;application/json",
+    "application/x-www-form-urlencoded",
+  ])("returns 415 for %s without saving anything", async (type) => {
+    const d = deps();
+    state.deps = d;
+    const res = await POST(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        headers: { "content-type": type },
+        body: JSON.stringify({ message: "안녕" }),
+      }),
+    );
+    expect(res.status).toBe(415);
+    expect(await res.json()).toEqual({ error: "unsupported_media" });
+    expect(d.addMessage).not.toHaveBeenCalled();
+  });
+
   it("returns 404 JSON for an unknown conversation", async () => {
     const res = await POST(
       post(JSON.stringify({ conversationId: CONV_ID, message: "hi" })),

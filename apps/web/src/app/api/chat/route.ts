@@ -1,6 +1,7 @@
 import { chatRequestSchema } from "../../../lib/chat-types";
 import { runChat } from "../../../server/chat";
 import { createChatDeps } from "../../../server/chat-deps";
+import { isJsonRequest } from "../../../server/is-json";
 import { ndjsonResponse } from "../../../server/ndjson-response";
 
 export const runtime = "nodejs";
@@ -16,6 +17,12 @@ function invalidRequest(): Response {
 }
 
 export async function POST(req: Request): Promise<Response> {
+  if (!isJsonRequest(req)) {
+    return Response.json(
+      { error: "unsupported_media" },
+      { status: 415, headers: NO_STORE },
+    );
+  }
   let raw: unknown;
   try {
     raw = await req.json();

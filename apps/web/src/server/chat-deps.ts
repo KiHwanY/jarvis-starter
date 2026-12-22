@@ -7,6 +7,7 @@ import {
   getConversation,
   getCurrentUserId,
   insertMemo,
+  listMemos,
   listMessages,
   reserveRequest,
   saveAssistantTurn,
@@ -14,6 +15,7 @@ import {
 import { getProvider } from "@jarvis/llm/provider";
 import { env } from "@jarvis/shared/env";
 import {
+  createListMemosTool,
   createRegistry,
   createSaveMemoTool,
   createWebSearchTool,
@@ -30,6 +32,7 @@ function getTools(): ToolRegistry {
   registry ??= createRegistry([
     getCurrentTimeTool,
     createSaveMemoTool({ insertMemo }),
+    createListMemosTool({ listMemos }),
     createWebSearchTool({ getClient: getSearchClient }),
   ]);
   return registry;

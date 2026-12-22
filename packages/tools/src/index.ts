@@ -1,6 +1,11 @@
 // 순수 export 만 둔다. 키를 읽는 검색 공급자 선택은 별도 서브패스(T3, server-only).
 export { createRegistry, defineTool } from "./define-tool";
 export { type CurrentTime, getCurrentTimeTool } from "./get-current-time";
+export {
+  createListMemosTool,
+  type ListMemosDeps,
+  type MemoRow,
+} from "./list-memos";
 export { runTool, toolErrorResult } from "./run-tool";
 export {
   createSaveMemoTool,

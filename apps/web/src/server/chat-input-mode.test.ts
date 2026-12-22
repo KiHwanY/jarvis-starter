@@ -1,13 +1,14 @@
 import {
+  buildSystemPrompt,
   createFakeProvider,
   type LlmProvider,
-  SYSTEM_PROMPT,
-  VOICE_PROMPT_SUFFIX,
 } from "@jarvis/llm";
 import { createRegistry } from "@jarvis/tools";
 import { describe, expect, it } from "vitest";
 import { type ChatRequest, chatRequestSchema } from "../lib/chat-types";
 import { runChat } from "./chat";
+
+const NOW = new Date("2026-12-22T05:03:00Z");
 
 /** 요청 1건을 끝까지 돌리고 LLM 에 넘어간 system 프롬프트를 돌려준다. */
 async function systemFor(input: ChatRequest): Promise<string | undefined> {
@@ -33,7 +34,7 @@ async function systemFor(input: ChatRequest): Promise<string | undefined> {
     saveAssistantTurn: async () => ({ id: "a" }),
     reserveRequest: async () => ({ ok: true }),
     addTokens: async () => {},
-    now: () => new Date(),
+    now: () => NOW,
     log: () => {},
   });
   if (result.type !== "stream") throw new Error("expected a stream");
@@ -44,16 +45,18 @@ async function systemFor(input: ChatRequest): Promise<string | undefined> {
 }
 
 describe("inputMode", () => {
-  it("keeps the system prompt unchanged without inputMode or for text", async () => {
-    expect(await systemFor({ message: "안녕" })).toBe(SYSTEM_PROMPT);
+  it("uses the text prompt with the turn time without inputMode or for text", async () => {
+    expect(await systemFor({ message: "안녕" })).toBe(
+      buildSystemPrompt({ now: NOW }),
+    );
     expect(await systemFor({ message: "안녕", inputMode: "text" })).toBe(
-      SYSTEM_PROMPT,
+      buildSystemPrompt({ now: NOW }),
     );
   });
 
   it("appends the voice rules for voice turns", async () => {
     expect(await systemFor({ message: "안녕", inputMode: "voice" })).toBe(
-      `${SYSTEM_PROMPT}\n\n${VOICE_PROMPT_SUFFIX}`,
+      buildSystemPrompt({ now: NOW, inputMode: "voice" }),
     );
   });
 

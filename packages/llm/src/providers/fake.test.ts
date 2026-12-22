@@ -54,7 +54,12 @@ describe("fake provider", () => {
 });
 
 describe("fake provider tool calls", () => {
-  const TOOLS = ["save_memo", "get_current_time", "web_search"].map((name) => ({
+  const TOOLS = [
+    "save_memo",
+    "list_memos",
+    "get_current_time",
+    "web_search",
+  ].map((name) => ({
     name,
     description: name,
     inputSchema: { type: "object" },
@@ -110,6 +115,7 @@ describe("fake provider tool calls", () => {
 
   it.each([
     ["우유 사기 메모해줘", "save_memo", { content: "우유 사기" }],
+    ["메모 목록", "list_memos", {}],
     ["지금 몇 시야", "get_current_time", {}],
     ["오늘 시간 알려줘", "get_current_time", {}],
     ["자비스 검색해줘", "web_search", { query: "자비스" }],
@@ -141,6 +147,31 @@ describe("fake provider tool calls", () => {
       }),
     );
     expect(noTools.at(-1)).toMatchObject({ stopReason: "end", toolCalls: [] });
+  });
+
+  it("shows more of a list_* result (600 chars)", async () => {
+    const provider = createFakeProvider({ delayMs: 0 });
+    const events = await collect(
+      provider.streamChat(
+        [
+          { role: "user", content: "메모 목록" },
+          {
+            role: "assistant",
+            text: "",
+            toolCalls: [{ id: "t1", name: "list_memos", input: {} }],
+          },
+          {
+            role: "tool",
+            results: [
+              { toolCallId: "t1", content: "가".repeat(700), isError: false },
+            ],
+          },
+        ],
+        opts(),
+      ),
+    );
+    const text = events.map((e) => (e.type === "delta" ? e.text : "")).join("");
+    expect(text).toBe(`가짜 응답(도구 결과): ${"가".repeat(600)}`);
   });
 
   it("after a tool result, replies with a preview of the first result (120 chars)", async () => {

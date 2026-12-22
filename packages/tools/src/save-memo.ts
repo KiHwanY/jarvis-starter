@@ -1,6 +1,7 @@
 import { toKstIso } from "@jarvis/shared/time";
 import { z } from "zod";
 import { defineTool } from "./define-tool";
+import { truncate } from "./truncate";
 import type { RegisteredTool } from "./types";
 
 export const MEMO_MAX_CHARS = 1000;
@@ -23,13 +24,6 @@ export interface SaveMemoDeps {
 export interface SavedMemo {
   id: string;
   createdAt: string;
-}
-
-function preview(text: string): string {
-  const chars = Array.from(text);
-  return chars.length <= SUMMARY_PREVIEW_CHARS
-    ? text
-    : `${chars.slice(0, SUMMARY_PREVIEW_CHARS).join("")}…`;
 }
 
 /** DB 접근은 주입받는다(테스트에서 mock, @jarvis/tools 는 DB 에 의존하지 않음). */
@@ -68,6 +62,7 @@ export function createSaveMemoTool(deps: SaveMemoDeps): RegisteredTool {
       return saving;
     },
     toModelContent: (output) => JSON.stringify({ saved: true, ...output }),
-    summarize: (input) => `메모 저장 · ${preview(input.content)}`,
+    summarize: (input) =>
+      `메모 저장 · ${truncate(input.content, SUMMARY_PREVIEW_CHARS)}`,
   });
 }

@@ -1,10 +1,9 @@
 import "server-only";
 import {
   buildContext,
+  buildSystemPrompt,
   type ChatMessage,
   type LlmProvider,
-  SYSTEM_PROMPT,
-  VOICE_PROMPT_SUFFIX,
 } from "@jarvis/llm";
 import type { ToolRegistry } from "@jarvis/tools";
 import {
@@ -135,10 +134,10 @@ export async function runChat(
     const loop = runAgentLoop(context, signal, {
       provider,
       registry: tools,
-      system:
-        input.inputMode === "voice"
-          ? `${SYSTEM_PROMPT}\n\n${VOICE_PROMPT_SUFFIX}`
-          : SYSTEM_PROMPT,
+      system: buildSystemPrompt({
+        now: reservedAt,
+        inputMode: input.inputMode,
+      }),
       userId: deps.userId,
       conversationId,
       turnId,
