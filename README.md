@@ -31,6 +31,8 @@
 
 ## 단계 로드맵과 진행 상황
 
+**2026-12-22 기준: 2b단계 T2 까지 완료, T3(확인 카드 화면) 시작 전에 멈춤.** 계획서가 있는 0~3단계에서 작업 16/20, 완료 기준 51/62 를 마쳤다. 테스트는 364개이고 모두 통과한다.
+
 단계마다 계획서를 먼저 쓰고, 승인을 받은 뒤 구현한다. 요구사항·설계·작업 분할·완료 기준(AC)·결정 사항의 원본은 계획서이고, 이 표는 그 목차다.
 
 | 단계 | 목표 | 계획서 | 작업 | 완료 기준 | 상태 |
@@ -38,7 +40,7 @@
 | 0. 기반 | 모노레포, Next.js, DB, 린트/테스트 | [stage-0.md](docs/stages/stage-0.md) | 4/4 | 10/10 | 완료 |
 | 1. 텍스트 비서 | 채팅 UI, LLM 스트리밍, 대화 저장 | [stage-1.md](docs/stages/stage-1.md) | 4/4 | 11/11 | 완료 |
 | 2. 툴 호출 | 현재 시간, 메모 저장, 웹 검색 | [stage-2.md](docs/stages/stage-2.md) | 4/4 | 12/12 | 완료 |
-| 2b. 메모·일정 | 메모 조회·삭제, 일정, 삭제 확인 화면 | [stage-2b.md](docs/stages/stage-2b.md) | 2/4 | 9/14 | 진행 중 |
+| 2b. 메모·일정 | 메모 조회·삭제, 일정, 삭제 확인 화면 | [stage-2b.md](docs/stages/stage-2b.md) | 2/4 | 9/14 | 일시 중지(다음: T3) |
 | 3. 음성 입출력 | 버튼 누르고 말하기, STT, TTS | [stage-3.md](docs/stages/stage-3.md) | 2/4 | 9/15 | 보류(2b 다음에 T3부터) |
 | 4. 실시간 대화 | VAD, 말 끊기, 스트리밍 TTS | 작성 전 | - | - | 예정 |
 | 5. 멀티 에이전트 | 라우터 + 전문 에이전트, MCP | 작성 전 | - | - | 예정 |
@@ -78,9 +80,9 @@
 </details>
 
 <details open>
-<summary><b>2b단계: 메모·일정 툴 + 확인 화면</b> (진행 중)</summary>
+<summary><b>2b단계: 메모·일정 툴 + 확인 화면</b> (일시 중지)</summary>
 
-- [x] T1 메모 조회 + 서버 고정 + 프롬프트
+- [x] T1 메모 조회 + 서버를 127.0.0.1 로 고정 + 프롬프트에 현재 시각
 - [x] T2 확인 기반 + 메모 삭제 API
 - [ ] T3 확인 카드 화면
 - [ ] T4 일정 + 문서
@@ -110,7 +112,24 @@
 
 ### 현재 구현 범위
 
-현재 구조(2단계)는 그림의 일부만 구현돼 있다. 웹 채팅 UI → 에이전트 1개(LLM 툴 호출 루프) → 툴 5개(`get_current_time`, `save_memo`, `list_memos`, `delete_memo`(화면 확인 필요), `web_search`) → PostgreSQL 이다.
+지금은 그림의 일부만 구현돼 있다. 웹 채팅 UI → 에이전트 1개(LLM 툴 호출 루프) → 툴 5개 → PostgreSQL 이다.
+
+| 기능 | 상태 | 어디까지 확인했나 |
+| --- | --- | --- |
+| 텍스트 채팅, 대화 저장 | 사용 가능 | 실제 모델 |
+| 현재 시간, 메모 저장(`get_current_time`, `save_memo`) | 사용 가능 | 실제 모델 |
+| 웹 검색(`web_search`) | 사용 가능 | 실제 모델 + 실제 Tavily |
+| 메모 조회·검색(`list_memos`) | 사용 가능 | fake 만. 실제 모델은 2b T4 에서 확인 |
+| 메모 삭제(`delete_memo`, `POST /api/actions/[id]`) | API 만 완성 | fake 만. 확인 버튼이 없어 화면에서는 아직 지울 수 없음(2b T3) |
+| 일정 등록·조회·삭제 | 없음 | 2b T4 |
+| 음성 인식·읽기(`/api/stt`, `/api/tts`) | API 만 완성 | fake 만. 말하기 버튼과 재생은 3단계 T3·T4, 실제 ElevenLabs 는 미확인 |
+
+다음 순서: 2b T3 확인 카드 화면 → 2b T4 일정 → 3단계 T3 말하기 버튼 → 3단계 T4 읽어 주기와 E2E.
+
+알려진 제약:
+
+- 로그인이 없다. 그래서 `dev`·`start` 서버는 이 컴퓨터(127.0.0.1)에서만 접속된다.
+- fake 로 한 요청도 하루 사용량에 합산된다. 테스트를 많이 한 날은 채팅이 한도에 걸릴 수 있다(`LLM_DAILY_REQUEST_LIMIT`).
 
 ## 기술 스택
 
@@ -124,6 +143,8 @@ bun install
 bun run db:up && bun run db:migrate
 bun run dev                  # http://localhost:3000/chat
 ```
+
+이미 `.env.local` 이 있으면 `.env.example` 에 새로 생긴 키를 옮겨 적는다. 3단계부터 `STT_PROVIDER`, `TTS_PROVIDER` 가 필수이고, 없으면 `dev` 와 `db:migrate` 가 실행되지 않는다(키 없이 쓰려면 둘 다 `fake`).
 
 테스트·검사: `bun run test`(Vitest, `bun test` 아님) · `bun run lint` · `bun run typecheck`
 
