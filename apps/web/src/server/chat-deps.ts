@@ -17,10 +17,15 @@ import {
   listMemories,
   listMemos,
   listMessages,
+  listUnindexedTurns,
+  reserveEmbeddingChars,
   reserveRequest,
   saveAssistantTurn,
+  saveTurnEmbeddings,
+  searchTurnsByEmbedding,
   searchTurnsByKeywords,
 } from "@jarvis/db";
+import { getEmbeddingClient } from "@jarvis/llm/embedding-provider";
 import { getProvider } from "@jarvis/llm/provider";
 import { env } from "@jarvis/shared/env";
 import {
@@ -40,6 +45,7 @@ import {
 } from "@jarvis/tools";
 import { getSearchClient } from "@jarvis/tools/search-provider";
 import type { ChatDeps } from "./chat";
+import { createConversationSearch } from "./conversation-search";
 
 let registry: ToolRegistry | undefined;
 
@@ -55,10 +61,15 @@ function getTools(): ToolRegistry {
     createDeleteEventTool({ findEvent }),
     createRememberFactTool({ insertMemory }),
     createSearchConversationsTool({
-      search: async (options) => ({
-        turns: await searchTurnsByKeywords(options),
-        mode: "keyword",
-        incomplete: false,
+      search: createConversationSearch({
+        getClient: getEmbeddingClient,
+        dailyCharLimit: env.EMBEDDING_DAILY_CHAR_LIMIT,
+        searchByKeywords: searchTurnsByKeywords,
+        searchByEmbedding: searchTurnsByEmbedding,
+        listUnindexed: listUnindexedTurns,
+        saveEmbeddings: saveTurnEmbeddings,
+        reserveChars: reserveEmbeddingChars,
+        log: (line) => console.info(line),
       }),
     }),
     createWebSearchTool({ getClient: getSearchClient }),

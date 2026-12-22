@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./provider": "./src/provider.ts"
+    "./provider": "./src/provider.ts",
+    "./embedding-provider": "./src/embedding-provider.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
@@ -13,6 +14,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.22.0",
     "@jarvis/shared": "workspace:*",
-    "server-only": "0.0.1"
+    "server-only": "0.0.1",
+    "zod": "4.6.7"
   }
 }

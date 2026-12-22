@@ -2,7 +2,10 @@ export { db, pingDb } from "./client";
 export { DEFAULT_USER_ID, getCurrentUserId } from "./constants";
 export {
   type FoundTurn,
+  listUnindexedTurns,
+  searchTurnsByEmbedding,
   searchTurnsByKeywords,
+  type UnindexedTurn,
 } from "./conversation-search";
 export {
   type AssistantTurn,
@@ -18,6 +21,11 @@ export {
   type ToolCallRecord,
   type ToolCallStatus,
 } from "./conversations";
+export {
+  reserveEmbeddingChars,
+  saveTurnEmbeddings,
+  type TurnEmbedding,
+} from "./embeddings";
 export { countOverlaps, findEvent, insertEvent, listEvents } from "./events";
 export { kstDay } from "./kst-day";
 export {

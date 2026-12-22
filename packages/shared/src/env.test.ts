@@ -46,6 +46,9 @@ describe("parseEnv", () => {
       VOICE_DAILY_STT_REQUEST_LIMIT: 100,
       VOICE_DAILY_STT_SECOND_LIMIT: 1800,
       VOICE_DAILY_TTS_CHAR_LIMIT: 10_000,
+      EMBEDDING_PROVIDER: "off",
+      VOYAGE_BASE_URL: "https://api.voyageai.com",
+      EMBEDDING_DAILY_CHAR_LIMIT: 500_000,
     });
   });
 

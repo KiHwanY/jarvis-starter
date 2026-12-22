@@ -50,6 +50,7 @@
         "@anthropic-ai/sdk": "1.22.0",
         "@jarvis/shared": "workspace:*",
         "server-only": "0.0.1",
+        "zod": "4.6.7",
       },
     },
     "packages/shared": {

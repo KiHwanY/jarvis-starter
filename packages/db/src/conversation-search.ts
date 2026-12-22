@@ -1,7 +1,7 @@
 import "server-only";
 import {
   and,
-  count,
+  cosineDistance,
   desc,
   eq,
   gte,
@@ -15,7 +15,12 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, limitWait, type Tx } from "./client";
-import { conversations, messages, toolCalls } from "./schema";
+import {
+  conversations,
+  messageEmbeddings,
+  messages,
+  toolCalls,
+} from "./schema";
 
 /** 검색 단위인 한 차례: 사용자 메시지 1개와 바로 뒤의 답. */
 export interface FoundTurn {
@@ -63,19 +68,39 @@ function notSearchTurn(tx: Tx): SQL {
   );
 }
 
-/**
- * 낱말이 많이 맞은 순, 같으면 최신순. 낱말이 없으면 기간 안의 최신순. 대소문자를 무시한 부분 일치이고
- * LIKE 가 아니라서 % 와 _ 도 글자 그대로 찾는다. 현재 대화와 searchable = false 인 차례는 뺀다.
- */
-export function searchTurnsByKeywords(options: {
+interface SearchScope {
   userId: string;
   excludeConversationId: string;
-  keywords: readonly string[];
   /** [from, to) */
   from?: Date | undefined;
   to?: Date | undefined;
-  limit: number;
-}): Promise<FoundTurn[]> {
+}
+
+/** 검색할 수 있는 차례의 조건. 현재 대화와 searchable = false 인 차례는 뺀다. */
+function inScope(
+  tx: Tx,
+  question: ReturnType<typeof previousMessage>,
+  scope: SearchScope,
+) {
+  return and(
+    eq(conversations.userId, scope.userId),
+    ne(conversations.id, scope.excludeConversationId),
+    eq(answer.role, "assistant"),
+    eq(answer.searchable, true),
+    eq(question.searchable, true),
+    notSearchTurn(tx),
+    scope.from === undefined ? undefined : gte(question.createdAt, scope.from),
+    scope.to === undefined ? undefined : lt(question.createdAt, scope.to),
+  );
+}
+
+/**
+ * 낱말이 많이 맞은 순, 같으면 최신순. 낱말이 없으면 기간 안의 최신순. 대소문자를 무시한 부분 일치이고
+ * LIKE 가 아니라서 % 와 _ 도 글자 그대로 찾는다.
+ */
+export function searchTurnsByKeywords(
+  options: SearchScope & { keywords: readonly string[]; limit: number },
+): Promise<FoundTurn[]> {
   return db.transaction(async (tx) => {
     await limitWait(tx, 3);
     const question = previousMessage(tx);
@@ -98,24 +123,88 @@ export function searchTurnsByKeywords(options: {
       .from(answer)
       .innerJoin(conversations, eq(conversations.id, answer.conversationId))
       .innerJoinLateral(question, eq(question.role, "user"))
+      .where(and(inScope(tx, question, options), sql`${hits} > 0`))
+      .orderBy(sql`${hits} desc`, desc(question.createdAt), desc(answer.id))
+      .limit(options.limit);
+  });
+}
+
+/** 뜻이 가까운 순. 같은 모델로 색인된 차례만 비교한다. 관련이 없어도 limit 만큼 돌려준다. */
+export function searchTurnsByEmbedding(
+  options: SearchScope & { model: string; embedding: number[]; limit: number },
+): Promise<FoundTurn[]> {
+  return db.transaction(async (tx) => {
+    await limitWait(tx, 3);
+    const question = previousMessage(tx);
+    return tx
+      .select({
+        askedAt: question.createdAt,
+        userText: question.content,
+        assistantText: answer.content,
+      })
+      .from(messageEmbeddings)
+      .innerJoin(answer, eq(answer.id, messageEmbeddings.messageId))
+      .innerJoin(conversations, eq(conversations.id, answer.conversationId))
+      .innerJoinLateral(question, eq(question.role, "user"))
       .where(
         and(
-          eq(conversations.userId, options.userId),
-          ne(conversations.id, options.excludeConversationId),
-          eq(answer.role, "assistant"),
-          eq(answer.searchable, true),
-          eq(question.searchable, true),
-          notSearchTurn(tx),
-          options.from === undefined
-            ? undefined
-            : gte(question.createdAt, options.from),
-          options.to === undefined
-            ? undefined
-            : lt(question.createdAt, options.to),
-          sql`${hits} > 0`,
+          eq(messageEmbeddings.userId, options.userId),
+          eq(messageEmbeddings.model, options.model),
+          inScope(tx, question, options),
         ),
       )
-      .orderBy(sql`${hits} desc`, desc(question.createdAt), desc(answer.id))
+      .orderBy(
+        cosineDistance(messageEmbeddings.embedding, options.embedding),
+        desc(question.createdAt),
+      )
+      .limit(options.limit);
+  });
+}
+
+export interface UnindexedTurn {
+  questionId: string;
+  answerId: string;
+  userText: string;
+  assistantText: string;
+}
+
+/** 이 모델로 아직 색인하지 않은 차례를 최신순으로. 글은 각각 앞 maxChars 자만 읽는다. */
+export function listUnindexedTurns(
+  options: SearchScope & { model: string; maxChars: number; limit: number },
+): Promise<UnindexedTurn[]> {
+  return db.transaction(async (tx) => {
+    await limitWait(tx, 3);
+    const question = previousMessage(tx);
+    const clip = (
+      text: SQL | typeof question.content | typeof answer.content,
+    ) => sql<string>`left(${text}, ${options.maxChars}::int)`;
+    return tx
+      .select({
+        questionId: question.id,
+        answerId: answer.id,
+        userText: clip(question.content),
+        assistantText: clip(answer.content),
+      })
+      .from(answer)
+      .innerJoin(conversations, eq(conversations.id, answer.conversationId))
+      .innerJoinLateral(question, eq(question.role, "user"))
+      .where(
+        and(
+          inScope(tx, question, options),
+          notExists(
+            tx
+              .select({ id: messageEmbeddings.messageId })
+              .from(messageEmbeddings)
+              .where(
+                and(
+                  eq(messageEmbeddings.messageId, answer.id),
+                  eq(messageEmbeddings.model, options.model),
+                ),
+              ),
+          ),
+        ),
+      )
+      .orderBy(desc(question.createdAt), desc(answer.id))
       .limit(options.limit);
   });
 }
@@ -125,7 +214,7 @@ const normalized = (text: SQL | typeof messages.content) =>
   sql`regexp_replace(normalize(lower(${text}), NFC), '[[:space:]\\u00a0\\u2007\\u202f\\ufeff]+', ' ', 'g')`;
 
 /**
- * 지운 기억의 원본 메시지와 같은 구절이 든 모든 메시지를 검색에서 뺀다. 글은 지우지 않는다.
+ * 지운 기억의 원본 메시지와 같은 구절이 든 모든 메시지를 검색에서 빼고 그 차례의 벡터를 지운다. 글은 지우지 않는다.
  * 새로 빠진 차례 수를 돌려준다.
  */
 export async function hideTurnsFromSearch(
@@ -158,8 +247,8 @@ export async function hideTurnsFromSearch(
   if (hidden.length === 0) return 0;
   const ids = hidden.map((row) => row.id);
   const question = previousMessage(tx);
-  const [turns] = await tx
-    .select({ value: count() })
+  const turns = await tx
+    .select({ answerId: answer.id })
     .from(answer)
     .innerJoinLateral(question, eq(question.role, "user"))
     .where(
@@ -169,5 +258,13 @@ export async function hideTurnsFromSearch(
         notSearchTurn(tx),
       ),
     );
-  return turns?.value ?? 0;
+  if (turns.length === 0) return 0;
+  // 모든 모델의 벡터를 지운다. 벡터에서 원문을 짐작할 수 있다.
+  await tx.delete(messageEmbeddings).where(
+    inArray(
+      messageEmbeddings.messageId,
+      turns.map((turn) => turn.answerId),
+    ),
+  );
+  return turns.length;
 }

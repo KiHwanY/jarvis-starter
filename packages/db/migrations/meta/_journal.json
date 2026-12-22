@@ -71,6 +71,20 @@
       "when": 1797950549212,
       "tag": "0009_hide_existing_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797950958778,
+      "tag": "0010_vector_extension",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797950959080,
+      "tag": "0011_message_embeddings",
+      "breakpoints": true
     }
   ]
 }

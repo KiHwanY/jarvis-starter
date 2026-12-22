@@ -48,6 +48,21 @@ export const serverEnvSchema = z
     VOICE_DAILY_TTS_CHAR_LIMIT: emptyAsDefault(
       z.coerce.number().int().positive().default(10_000),
     ),
+    // 6단계 의미 검색. 기본값 off 는 대화 글을 외부로 보내지 않는 쪽이라 명시하지 않아도 된다.
+    EMBEDDING_PROVIDER: emptyAsDefault(
+      z.enum(["voyage", "fake", "off"]).default("off"),
+    ),
+    VOYAGE_API_KEY: optionalNonEmpty(z.string().min(20)),
+    // 잘못 적은 주소로 키와 대화 글이 가지 않게 두 곳만 받는다.
+    VOYAGE_BASE_URL: emptyAsDefault(
+      z
+        .enum(["https://api.voyageai.com", "https://ai.mongodb.com"])
+        .default("https://api.voyageai.com"),
+    ),
+    EMBEDDING_MODEL: optionalNonEmpty(z.string().min(1)),
+    EMBEDDING_DAILY_CHAR_LIMIT: emptyAsDefault(
+      z.coerce.number().int().positive().default(500_000),
+    ),
   })
   .superRefine((env, ctx) => {
     if (
@@ -100,6 +115,23 @@ export const serverEnvSchema = z
         code: "custom",
         path: ["TTS_VOICE_ID"],
         message: "required when TTS_PROVIDER=elevenlabs",
+      });
+    }
+    if (
+      env.EMBEDDING_PROVIDER === "voyage" &&
+      env.VOYAGE_API_KEY === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["VOYAGE_API_KEY"],
+        message: "required when EMBEDDING_PROVIDER=voyage",
+      });
+    }
+    if (env.NODE_ENV === "production" && env.EMBEDDING_PROVIDER === "fake") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["EMBEDDING_PROVIDER"],
+        message: "fake embeddings are not allowed in production",
       });
     }
     for (const key of ["STT_PROVIDER", "TTS_PROVIDER"] as const) {

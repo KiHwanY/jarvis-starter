@@ -9,6 +9,7 @@
         "WEB_SEARCH_PROVIDER=fake",
         "STT_PROVIDER=fake",
         "TTS_PROVIDER=fake",
+        "EMBEDDING_PROVIDER=fake",
         "LLM_DAILY_REQUEST_LIMIT=5000",
         "LLM_DAILY_TOKEN_LIMIT=5000000",
         "bun",

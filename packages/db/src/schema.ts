@@ -13,6 +13,7 @@ import {
   timestamp,
   unique,
   uuid,
+  vector,
 } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
@@ -82,6 +83,39 @@ export const llmUsageDaily = pgTable(
     day: date("day", { mode: "string" }).notNull(),
     requestCount: integer("request_count").notNull().default(0),
     tokenCount: integer("token_count").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day] })],
+);
+
+/** 지난 대화 한 차례의 벡터(6단계). 답 메시지에 붙이고 원문은 복사하지 않는다. */
+export const messageEmbeddings = pgTable(
+  "message_embeddings",
+  {
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    // 모델이 다르면 비교할 수 없다. 키에 넣어 모델을 오가도 다시 임베딩하지 않게 한다.
+    model: text("model").notNull(),
+    embedding: vector("embedding", { dimensions: 1024 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.messageId, t.model] })],
+);
+
+/** 임베딩하려고 외부로 보낸 글자 수(KST 날짜별). */
+export const embeddingUsageDaily = pgTable(
+  "embedding_usage_daily",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    day: date("day", { mode: "string" }).notNull(),
+    chars: integer("chars").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.userId, t.day] })],
 );
