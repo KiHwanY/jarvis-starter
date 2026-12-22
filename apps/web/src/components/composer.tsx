@@ -43,6 +43,7 @@ export function Composer({ pending, onSend }: ComposerProps) {
           placeholder="메시지를 입력하세요"
           maxLength={MAX_LENGTH}
           rows={2}
+          enterKeyHint="send"
           disabled={pending}
           aria-label="메시지"
           aria-describedby="composer-hint"

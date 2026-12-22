@@ -2,7 +2,8 @@
   position: relative;
   max-width: 760px;
   margin: 0 auto;
-  padding: 36px 20px 64px;
+  padding: calc(36px + var(--safe-top)) calc(20px + var(--safe-right))
+    calc(64px + var(--safe-bottom)) calc(20px + var(--safe-left));
 }
 .back {
   color: var(--arc);

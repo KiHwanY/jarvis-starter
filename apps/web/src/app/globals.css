@@ -15,6 +15,22 @@
   --font: "Apple SD Gothic Neo", "Pretendard", system-ui, sans-serif;
   --font-hud:
     "SF Mono", ui-monospace, "Menlo", "Apple SD Gothic Neo", monospace;
+  --screen-height: 100dvh;
+  /* 노치·홈 표시줄에 가리는 폭. 없는 기기에서는 0 이다. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+/* 홈 화면에서 앱처럼 열면 iOS 가 키보드를 닫은 뒤에도 100dvh 를 상태 표시줄만큼 줄어든 채로 둔다(iOS 27.3 에서 측정). */
+@media (display-mode: standalone) {
+  :root {
+    --screen-height: 100lvh;
+  }
+}
+/* 키보드가 올라오면 홈 표시줄이 키보드 뒤로 가므로 아래 여백이 필요 없다. */
+:root[data-keyboard="open"] {
+  --safe-bottom: 0px;
 }
 
 * {

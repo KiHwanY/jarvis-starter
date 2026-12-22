@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<title>Jarvis</title>
+<defs><radialGradient id="b"><stop offset="0" stop-color="#0f3f60"/><stop offset=".6" stop-color="#082236"/><stop offset="1" stop-color="#030a12"/></radialGradient>
+<radialGradient id="g"><stop offset="0" stop-color="#5ed6ff" stop-opacity=".75"/><stop offset=".45" stop-color="#5ed6ff" stop-opacity=".22"/><stop offset="1" stop-color="#5ed6ff" stop-opacity="0"/></radialGradient>
+<radialGradient id="c"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#d9f6ff"/><stop offset="1" stop-color="#5ed6ff"/></radialGradient></defs>
+<rect width="512" height="512" fill="#030a12"/><circle cx="256" cy="256" r="360" fill="url(#b)"/>
+<circle cx="256" cy="256" r="230" fill="url(#g)"/>
+<circle cx="256" cy="256" r="184" stroke="#5ed6ff" stroke-width="5" stroke-opacity=".55" fill="none"/>
+<path d="M288.0 74.8A184 184 0 0 1 437.2 224.0" stroke="#5ed6ff" stroke-width="15" stroke-opacity="1" fill="none"/>
+<path d="M397.0 374.3A184 184 0 0 1 193.1 428.9" stroke="#5ed6ff" stroke-width="15" stroke-opacity="1" fill="none"/>
+<path d="M83.1 318.9A184 184 0 0 1 137.7 115.0" stroke="#5ed6ff" stroke-width="15" stroke-opacity="1" fill="none"/>
+<path d="M439.6 268.8A184 184 0 0 1 421.4 336.7" stroke="#ffc65c" stroke-width="15" stroke-opacity="1" fill="none"/>
+<path d="M389.7 265.3A134 134 0 0 1 369.6 327.0" stroke="#5ed6ff" stroke-width="30" stroke-opacity="0.85" fill="none"/>
+<path d="M358.6 342.1A134 134 0 0 1 306.2 380.2" stroke="#5ed6ff" stroke-width="30" stroke-opacity="0.85" fill="none"/>
+<path d="M288.4 386.0A134 134 0 0 1 223.6 386.0" stroke="#5ed6ff" stroke-width="30" stroke-opacity="0.85" fill="none"/>
+<path d="M205.8 380.2A134 134 0 0 1 153.4 342.1" stroke="#5ed6ff" stroke-width="30" stroke-opacity="0.85" fill="none"/>
+<path d="M142.4 327.0A134 134 0 0 1 122.3 265.3" stroke="#5ed6ff" stroke-width="30" stroke-opacity="0.85" fill="none"/>
+<path d="M122.3 246.7A134 134 0 0 1 142.4 185.0" stroke="#5ed6ff" stroke-width="30" stroke-opacity="0.85" fill="none"/>
+<path d="M153.4 169.9A134 134 0 0 1 205.8 131.8" stroke="#5ed6ff" stroke-width="30" stroke-opacity="0.85" fill="none"/>
+<path d="M223.6 126.0A134 134 0 0 1 288.4 126.0" stroke="#5ed6ff" stroke-width="30" stroke-opacity="0.85" fill="none"/>
+<path d="M306.2 131.8A134 134 0 0 1 358.6 169.9" stroke="#5ed6ff" stroke-width="30" stroke-opacity="0.85" fill="none"/>
+<path d="M369.6 185.0A134 134 0 0 1 389.7 246.7" stroke="#5ed6ff" stroke-width="30" stroke-opacity="0.85" fill="none"/>
+<circle cx="256" cy="256" r="98" stroke="#d9f6ff" stroke-width="6" fill="none"/>
+<circle cx="256" cy="256" r="66" fill="url(#c)"/>
+</svg>

@@ -6,7 +6,8 @@
   height: 100%;
   max-width: 860px;
   margin: 0 auto;
-  padding: 16px 20px 20px;
+  padding: 16px calc(20px + var(--safe-right)) max(20px, var(--safe-bottom))
+    20px;
 }
 .header {
   position: relative;
@@ -260,6 +261,9 @@
   margin-bottom: 8px;
 }
 @media (max-width: 720px) {
+  .view {
+    padding-left: calc(20px + var(--safe-left));
+  }
   .header {
     padding-inline: 4px;
   }
@@ -268,5 +272,8 @@
   }
   .date {
     display: none;
+  }
+  :global([data-keyboard="open"]) .view {
+    padding-block: 4px 12px;
   }
 }

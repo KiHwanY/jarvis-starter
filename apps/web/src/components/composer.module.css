@@ -214,4 +214,8 @@
   .send {
     width: 80px;
   }
+  /* 키보드가 올라오면 남은 자리를 대화 내용에 쓴다. */
+  :global([data-keyboard="open"]) .footer {
+    display: none;
+  }
 }

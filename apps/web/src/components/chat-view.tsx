@@ -12,6 +12,7 @@ import { HudClock } from "./hud-clock";
 import { HudHalo } from "./hud-halo";
 import { ToolChip } from "./tool-chip";
 import { isLocalId, useChat } from "./use-chat";
+import { useStickToBottom } from "./use-stick-to-bottom";
 
 /** 답을 만드는 동안 움직이는 막대(장식). */
 const WAVE_BARS = Array.from({ length: 14 }, (_, i) => i);
@@ -28,6 +29,8 @@ export function ChatView({ conversationId, initialMessages }: ChatViewProps) {
     initialMessages,
   });
   const bottomRef = useRef<HTMLLIElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  useStickToBottom(listRef);
 
   useEffect(() => {
     // 새 메시지·delta 가 올 때마다 맨 아래로 스크롤한다.
@@ -51,7 +54,7 @@ export function ChatView({ conversationId, initialMessages }: ChatViewProps) {
         </span>
         <HudClock />
       </header>
-      <ol className={styles.messages} aria-busy={pending}>
+      <ol ref={listRef} className={styles.messages} aria-busy={pending}>
         {messages.length === 0 && (
           <li className={styles.empty}>
             <HudHalo>

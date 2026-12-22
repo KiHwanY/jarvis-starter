@@ -1,11 +1,14 @@
 .home {
-  min-height: 100dvh;
+  min-height: var(--screen-height);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 28px;
-  padding: 32px;
+  /* 구체에서 퍼지는 파동이 좁은 화면에서 가로 스크롤을 만들지 않게 */
+  overflow: clip;
+  padding: calc(32px + var(--safe-top)) calc(32px + var(--safe-right))
+    calc(32px + var(--safe-bottom)) calc(32px + var(--safe-left));
 }
 .title {
   margin: 0;

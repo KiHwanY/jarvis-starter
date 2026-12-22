@@ -1,6 +1,6 @@
 # Stage 배포: 내 기기에서만 접속하는 개인 서버
 
-상태: **설계 승인(2026-12-23, 전부 추천안). T1 완료.** 기능 단계와 별개라 번호를 붙이지 않는다. `[Dn]` 은 문서 끝 "외부 사실 확인"의 번호다.
+상태: **설계 승인(2026-12-23, 전부 추천안). T1·T2 완료.** 기능 단계와 별개라 번호를 붙이지 않는다. `[Dn]` 은 문서 끝 "외부 사실 확인"의 번호다.
 
 ## 목표 (한 문장)
 
@@ -48,7 +48,7 @@ packages/speech/src/speech-provider.ts, apps/web/src/{lib/voice-types,server/voi
 apps/web/src/server/access.ts, src/proxy.ts       # 신규: checkAccess(순수, + test)를 모든 요청에 적용
 apps/web/src/server/trusted-origin.ts             # 변경: 허용 주소를 설정에서 받음 (+ test)
 apps/web/src/app/manifest.ts, layout.tsx, components/viewport-height.tsx   # 홈 화면 정보, viewport, 키보드 높이
-apps/web/public/{icon-192,icon-512,apple-touch-icon}.png          # 신규
+apps/web/public/{icon.svg,icon-192.png,icon-512.png,apple-touch-icon.png}          # 신규
 apps/web/next.config.ts                           # 변경: 이미지 빌드 때만 standalone 출력
 Dockerfile, .dockerignore, compose.prod.yml       # 신규
 scripts/prod.sh                                   # 신규: init, deploy, rollback, backup, restore, status
@@ -149,7 +149,9 @@ volumes:
 - **내 PC**: 운영체제에 관계없이 Tailscale 공식 앱을 설치하고 같은 계정으로 로그인한 뒤 브라우저로 `APP_ORIGIN` 주소를 연다. Tailscale 을 설치할 수 없는 기기에서는 접속할 수 없다.
 - **아이폰**: 같은 방법으로 로그인하고 사파리의 공유 → "홈 화면에 추가"로 설치한다. manifest(`standalone`, `start_url: /chat`)와 180px 아이콘을 만든다.
   - **안전 영역**: `viewport-fit=cover` 와 `env(safe-area-inset-*)` 로 상단 막대와 입력창이 노치·홈 표시줄에 가리지 않게 한다. 대상은 `/`, `/chat`, `/memory`.
-  - **키보드**: 화면 높이가 `100dvh` 인데 iOS 는 키보드가 올라와도 이 값을 줄이지 않는 것으로 알고 있다(T4 에서 확인). `visualViewport` 의 높이를 CSS 변수로 넣어 입력창을 키보드 위에 둔다. 입력 글자는 지금처럼 16px 이상을 유지한다. 더 작으면 iOS 가 화면을 확대한다.
+  - **키보드**: 화면 높이가 `100dvh` 인데 iOS 는 키보드가 올라와도 이 값을 줄이지 않는다(iPhone 17 시뮬레이터, iOS 27.3 에서 측정). `visualViewport` 의 높이와 밀린 거리를 CSS 변수로 넣어 입력창을 키보드 위에 두고, 그동안 대화 목록과 안내 줄을 숨겨 메시지 자리를 넓힌다. 입력 글자는 지금처럼 16px 이상을 유지한다. 더 작으면 iOS 가 화면을 확대한다.
+  - **앱 모드 높이**: 홈 화면에서 열면 키보드를 닫은 뒤 `100dvh` 가 874px 에서 812px 로 줄어든 채 남아 아래에 빈 띠가 생겼다. `display-mode: standalone` 에서는 변하지 않는 `100lvh` 를 쓴다.
+  - **한계**: 앱 모드를 가로로 눕혀 입력하면 iOS 가 키보드 높이를 실제보다 훨씬 작게(68px) 알려 줘 입력창이 가려진다. 세로로 돌려도 앱을 다시 열 때까지 남는다. 외장 키보드를 연결한 경우와 값이 같아 구분할 수 없으므로 보정하지 않는다. 가로 사파리는 주소창·탭 막대·키보드가 화면을 거의 다 차지해 입력창이 보일 자리가 없다. 입력은 세로로 한다. 실제 아이폰에서도 그런지는 AC15 에서 본다.
   - Tailscale 을 켜 두면 재시작 뒤에도 VPN 이 유지된다. 다른 VPN 에 연결하면 Tailscale 이 꺼지고 다시 직접 켜야 한다 [D5].
 - **안 열릴 때**: VPN 이 꺼졌거나 맥이 자면 브라우저의 오류 화면이나 빈 화면이 나온다. 우리 화면이 아니라 안내 문구를 넣을 수 없다. Tailscale 이 켜졌는지, 맥이 열려 있는지 확인하고 다시 연다. 이 순서를 `docs/operations.md` 에 적는다. HTTPS 라서 나중에 말하기 버튼을 만들면 마이크도 쓸 수 있다.
 - **분실**: Tailscale 관리 화면에서 그 기기를 제거하면 접속이 끊긴다. Tailscale 에 쓰는 계정도 점검한다. 제거 전까지는 잠금이 풀린 기기로 대화를 볼 수 있으므로 화면 잠금이 필수다.
@@ -184,7 +186,7 @@ volumes:
 ## 작업 분할 (각 작업은 독립 커밋)
 
 - [x] **T1 접근 제한 + 음성 off** (의존 없음) — env, `access.ts`, `proxy.ts`, `trusted-origin` 설정화, `voice_disabled`, `.env.example`, `stage-3.md` Q2. `proxy.ts` 에서 `@jarvis/shared/env`(`server-only`)를 불러올 수 있는지 먼저 확인하고, 안 되면 `env.schema` 를 직접 쓴다.
-- [ ] **T2 아이폰 화면** (의존 없음) — manifest, 아이콘 3개, viewport, 안전 영역, 키보드 높이.
+- [x] **T2 아이폰 화면** (의존 없음) — manifest, 아이콘 3개, viewport, 안전 영역, 키보드 높이.
 - [ ] **T3 Docker 배포** (T1 다음, `prod.env` 의 키 필요) — 첫 단계로 standalone 이미지가 뜨는지 확인. Dockerfile, compose, `prod.sh`, 백업·복원. 주소와 로그인 이름은 예시 값으로 먼저 검증한다.
 - [ ] **T4 전용망 연결 + 문서** (T2·T3 다음, Tailscale·아이폰·PC 필요) — 첫 단계로 **Serve 가 앱에 넘기는 Host 와 `X-Forwarded-*` 를 실제로 확인**한다. Host 가 전용망 이름이 아니면 멈추고 검사 방식을 다시 정한다. 잠자기·자동 시작·매일 백업 설정, `docs/operations.md`, README, `architecture.md`.
 
@@ -204,7 +206,7 @@ pc()   { docker ps -q -f label=com.docker.compose.project=jarvis-prod -f label=c
 - [x] **AC2 접근 제한(T1)**: `prod bun --filter @jarvis/web start` 뒤 `req -H "$H" -H "$L" $B/chat` → 200. 로그인 헤더 없음, `other@example.com`, Host 가 `localhost:3000`·`evil.example` → 각각 403. `/_next/static/x`, `/memory` 도 로그인 헤더가 없으면 403. `req $B/api/health` → 200.
 - [x] **AC3 쓰기 API(T1)**: 같은 서버의 `/api/chat`, `/api/stt`, `/api/tts`, `/api/actions/x` 에 POST, `/api/memories/x` 에 DELETE 를 `$H`·`$L` 로 보냄 → `origin` 없음과 `https://evil.example` 은 모두 403. `req -X POST -H "$H" -H "$L" -H "$O" -H "$J" -d '{}' $B/api/chat` → 400(검사 통과 후 본문 오류). 같은 헤더로 `/api/tts` 에 `{"text":"안녕"}` → 503, 본문에 `voice_disabled`, `voice_usage_daily` 그대로.
 - [x] **AC4 개발 모드 회귀(T1)**: fake dev 에서 2b단계 AC2~AC7, 6단계 AC5 통과. `req -H 'host: evil.example:3000' localhost:3000/chat` → 403. `bun run lint`, `bun run typecheck`, `bun run test` exit 0, 테스트 550개보다 많음.
-- [ ] **AC5 화면 정보(T2)**: fake dev 의 `/manifest.webmanifest` 에 `"display":"standalone"`, `"start_url":"/chat"`. `/chat` HTML 에 `viewport-fit=cover`, `apple-touch-icon`. `file apps/web/public/*.png` → 180×180, 192×192, 512×512. 브라우저 390×844 에서 가로 스크롤 없음, 입력창 글자 16px 이상.
+- [x] **AC5 화면 정보(T2)**: fake dev 의 `/manifest.webmanifest` 에 `"display":"standalone"`, `"start_url":"/chat"`. `/chat` HTML 에 `viewport-fit=cover`, `apple-touch-icon`. `file apps/web/public/*.png` → 180×180, 192×192, 512×512. 브라우저 390×844 에서 가로 스크롤 없음, 입력창 글자 16px 이상.
 - [ ] **AC6 이미지에 비밀값 없음(T3)**: 소스 사본의 루트와 `apps/web` 에 `QA_MARK=qa-secret-marker` 를 담은 `.env.local` 을 넣고 이미지 2개를 빌드 → `docker run --rm --user 0 --entrypoint sh <이미지> -c 'grep -rl qa-secret-marker / --exclude-dir=proc --exclude-dir=sys'` 0줄, `.env.local` 파일 0개. `docker history --no-trunc` 와 `docker image inspect` 에 `prod.env` 의 키 값 0회(값은 출력하지 않고 건수만). `docker run --rm --entrypoint id jarvis-app:<커밋> -u` → `0` 이 아님.
 - [ ] **AC7 포트(T3)**: `docker port $(pc app)` → `3000/tcp -> 127.0.0.1:3100` 한 줄. `docker port $(pc db)` → 0줄. `curl --max-time 3 http://<맥의 와이파이 IP>:3100/api/health` → 연결 실패. `req http://127.0.0.1:3100/api/health` → 200, `req http://127.0.0.1:3100/chat` → 403.
 - [ ] **AC8 분리(T3)**: 배포 전후 `docker ps --format '{{.Names}} {{.ID}}'` 에서 `jarvis-prod` 가 아닌 줄이 같음. 운영이 켜진 채 `bun run dev`, `bun run build` 를 실행해도 운영 health 200. 개발 채팅 뒤 운영 DB 의 `messages` 건수 그대로. 시험용 프로젝트 이름과 시험용 외부 볼륨으로 띄워 `down -v` → 볼륨이 남음(운영 프로젝트에는 실행하지 않음).
@@ -243,7 +245,7 @@ pc()   { docker ps -q -f label=com.docker.compose.project=jarvis-prod -f label=c
 | D2 HTTPS | 관리 화면에서 MagicDNS 와 HTTPS 를 켜야 함. 주소가 공개 인증서 기록에 남음. [문서](https://tailscale.com/kb/1153/enabling-https) | - |
 | D3 요금 | Personal $0, 사용자 6명, 기기 무제한, 비상업용. [요금](https://tailscale.com/pricing) | - |
 | D4 기기 | 기기 키는 기본 180일 뒤 만료, 관리 화면에서 끌 수 있음. macOS 는 Standalone 판 권장. [키](https://tailscale.com/kb/1028/key-expiry), [macOS](https://tailscale.com/docs/concepts/macos-variants) | - |
-| D5 iOS VPN | 켜 두면 재시작 뒤에도 유지. 다른 VPN 에 연결하면 다시 직접 켜야 함. [문서](https://tailscale.com/docs/features/client/ios-vpn-on-demand) | 키보드와 `100dvh`, 연결이 안 될 때의 화면 → T4 |
+| D5 iOS VPN | 켜 두면 재시작 뒤에도 유지. 다른 VPN 에 연결하면 다시 직접 켜야 함. [문서](https://tailscale.com/docs/features/client/ios-vpn-on-demand) | 실제 아이폰의 가로 화면 키보드, 연결이 안 될 때의 화면 → T4 |
 | D6 이 맥 | macOS 26.6, FileVault 켜짐, 전원 연결 때도 유휴 1분이면 잠자기. `caffeinate -s` 는 전원 연결 때만 유효 | 덮었을 때 언제 끊기는지 → AC14 |
 | D7 이미지 | `node:26.13.0-slim`, `oven/bun:1.4.4`, `pgvector/pgvector:pg16` 모두 arm64·amd64 있음(`docker manifest inspect`). Docker Desktop 메모리 약 8GB | Bun `node_modules` 의 standalone 추적 → T3 |
 | D8 2차 요금 | 2GB 월: AWS Lightsail $12(IPv6 전용 $10), Vultr $10~12. [Lightsail](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-bundles.html), [Vultr](https://www.vultr.com/pricing/) | 서울 리전 가격 → 2차 때 |
