@@ -899,3 +899,42 @@
 - 미완료: Voyage 키가 필요한 AC10(f)·AC11(a).
 
 ---
+## 2026-12-23 00:02 ~ 00:12 (약 10분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 3 files changed, +253 / -0 |
+| 커밋 | `-` |
+
+### 요청
+- 아이폰과 본인의 다른 PC 에서 혼자 쓰기 위한 배포 설계. 이 맥의 Docker 에 배포하는 방향.
+
+### 처리 결과
+- `docs/stages/stage-deploy.md` 를 새로 작성했다. 1차는 맥의 Docker 와 Tailscale Serve 로 본인 기기에서만 접속하고, 2차(선택)는 같은 구성을 VPS 로 옮긴다. 작업 4개, 완료 기준 16개, 열린 질문 6개.
+- 맥을 덮으면 접속이 끊기는 한계, 로그인 화면 대신 Tailscale 계정 1개만 허용하는 이유, 백업·되돌리기 절차를 적었다. README 와 `docs/architecture.md` 의 단계 표에 배포 행을 추가했다.
+- 필요한 공식 이미지가 arm64 로 있는 것을 확인했다. 설치·설정 변경과 코드 변경은 없다.
+- 미완료: 사용자 승인 전. Serve 가 넘기는 Host 헤더와 standalone 이미지 동작은 구현 때 확인한다.
+
+---
+## 2026-12-23 00:13 ~ 00:19 (약 6분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 26 files changed, +745 / -39 |
+| 커밋 | `497af74` |
+
+### 요청
+- 배포 설계를 추천안대로 승인. T1(접근 제한, 음성 끄기) 구현, 검수를 통과하면 커밋하고 푸시.
+
+### 처리 결과
+- `apps/web/src/proxy.ts` 와 `server/access.ts` 를 새로 만들어 모든 요청의 Host, `Tailscale-User-Login`, Origin 을 한 곳에서 검사한다. `APP_ORIGIN`·`APP_ALLOWED_LOGIN` 이 둘 다 없으면 지금처럼 이 컴퓨터에서만 열리고, 하나만 있으면 시작하지 않는다.
+- 음성 키 없이 production 을 띄울 수 있게 `STT_PROVIDER`·`TTS_PROVIDER` 에 `off` 를 추가했다. 음성 API 는 사용량을 세기 전에 503 `voice_disabled` 를 돌려준다. 3단계 Q2 결정을 바꾼 것이라 `docs/stages/stage-3.md` 에도 적었다.
+- reviewer 차단 0건. 권고를 반영해 확인 버튼·기억 삭제가 배포 주소에서 되는지와 proxy 가 모든 경로에 적용되는지를 테스트로 고정하고, 로그인 없는 상태 확인은 localhost 로만 좁혔다.
+- AC1~AC4 통과(production 은 더미 키로 확인, 주소는 실행할 때만 넣어도 적용됨), 기존 단계 회귀 통과, 테스트 605개 통과. 권고 반영 뒤 production 서버는 다시 띄우지 않고 단위 테스트로 확인했다.
+- 미완료: Tailscale 을 실제로 거친 접속은 T4 에서 확인한다. T2(아이폰 화면)~T4 남음.
+
+---
