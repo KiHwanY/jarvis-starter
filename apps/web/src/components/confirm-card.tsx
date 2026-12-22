@@ -16,6 +16,7 @@ import styles from "./confirm-card.module.css";
 
 const TITLES: Record<ConfirmActionKind, string> = {
   delete_memo: "이 메모를 삭제할까요? 되돌릴 수 없어요.",
+  delete_event: "이 일정을 삭제할까요? 되돌릴 수 없어요.",
 };
 
 const RESULTS: Record<Exclude<ActionStatus, "pending">, string> = {
@@ -91,7 +92,7 @@ export function ConfirmCard({ action: initial, onResolved }: ConfirmCardProps) {
       aria-label="확인이 필요한 작업"
     >
       {pending && <p className={styles.title}>{TITLES[action.kind]}</p>}
-      {/* 메모 내용은 텍스트 노드로만, 카드 문구와 구분되는 상자 안에 보여준다. */}
+      {/* 메모·일정 내용은 텍스트 노드로만, 카드 문구와 구분되는 상자 안에 보여준다. */}
       <div id={targetId} className={styles.target}>
         {action.detail !== "" && (
           // biome-ignore lint/a11y/noNoninteractiveTabindex: 긴 내용을 키보드로 스크롤해 읽을 수 있어야 한다.

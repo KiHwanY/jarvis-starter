@@ -7,6 +7,9 @@ const TOOL_LABELS: Record<string, string> = {
   list_memos: "메모 조회",
   save_memo: "메모 저장",
   delete_memo: "메모 삭제",
+  create_event: "일정 등록",
+  list_events: "일정 조회",
+  delete_event: "일정 삭제",
   web_search: "웹 검색",
 };
 

@@ -4,10 +4,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ConfirmCard } from "./confirm-card";
 
-function render(status: ActionStatus, detail = "<b>x</b>"): string {
+function render(
+  status: ActionStatus,
+  detail = "<b>x</b>",
+  kind: ActionView["kind"] = "delete_memo",
+): string {
   const action: ActionView = {
     id: "11111111-1111-4111-8111-111111111111",
-    kind: "delete_memo",
+    kind,
     detail,
     caption: "2026년 12월 22일 저장",
     status,
@@ -26,6 +30,12 @@ describe("ConfirmCard", () => {
     expect(html).toContain("이 메모를 삭제할까요? 되돌릴 수 없어요.");
     expect(html.match(/<button type="button"/g)).toHaveLength(2);
     expect(html).not.toContain("autofocus");
+  });
+
+  it("일정이면 일정 문구로 묻는다", () => {
+    expect(render("pending", "치과", "delete_event")).toContain(
+      "이 일정을 삭제할까요? 되돌릴 수 없어요.",
+    );
   });
 
   it.each([

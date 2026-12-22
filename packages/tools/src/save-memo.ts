@@ -1,13 +1,12 @@
 import { toKstIso } from "@jarvis/shared/time";
 import { z } from "zod";
 import { defineTool } from "./define-tool";
+import { createOncePerTurn } from "./once-per-turn";
 import { truncate } from "./truncate";
 import type { RegisteredTool } from "./types";
 
 export const MEMO_MAX_CHARS = 1000;
 const SUMMARY_PREVIEW_CHARS = 40;
-/** 같은 턴 중복 방지용 기억 상한(오래된 것부터 버림). */
-const DEDUPE_LIMIT = 200;
 
 const inputSchema = z
   .object({ content: z.string().trim().min(1).max(MEMO_MAX_CHARS) })
@@ -28,8 +27,7 @@ export interface SavedMemo {
 
 /** DB 접근은 주입받는다(테스트에서 mock, @jarvis/tools 는 DB 에 의존하지 않음). */
 export function createSaveMemoTool(deps: SaveMemoDeps): RegisteredTool {
-  // 모델이 같은 턴에 같은 메모를 두 번 부르면 첫 결과를 돌려준다. 턴을 넘는 중복은 허용한다.
-  const inFlight = new Map<string, Promise<SavedMemo>>();
+  const once = createOncePerTurn<SavedMemo>();
 
   return defineTool<z.infer<typeof inputSchema>, SavedMemo>({
     name: "save_memo",
@@ -40,26 +38,14 @@ export function createSaveMemoTool(deps: SaveMemoDeps): RegisteredTool {
     untrustedOutput: false,
     timeoutMs: 3_000,
     execute(input, ctx) {
-      const key = `${ctx.turnId}\u0000${input.content}`;
-      const existing = inFlight.get(key);
-      if (existing !== undefined) return existing;
-      const saving = deps
-        .insertMemo({
+      return once(ctx.turnId, input.content, async () => {
+        const row = await deps.insertMemo({
           userId: ctx.userId,
           conversationId: ctx.conversationId,
           content: input.content,
-        })
-        .then((row) => ({ id: row.id, createdAt: toKstIso(row.createdAt) }));
-      // 실패한 저장은 기억하지 않는다(재시도 가능). 그사이 같은 키로 새로 등록된 항목은 지우지 않는다.
-      saving.catch(() => {
-        if (inFlight.get(key) === saving) inFlight.delete(key);
+        });
+        return { id: row.id, createdAt: toKstIso(row.createdAt) };
       });
-      inFlight.set(key, saving);
-      if (inFlight.size > DEDUPE_LIMIT) {
-        const oldest = inFlight.keys().next().value;
-        if (oldest !== undefined) inFlight.delete(oldest);
-      }
-      return saving;
     },
     toModelContent: (output) => JSON.stringify({ saved: true, ...output }),
     summarize: (input) =>

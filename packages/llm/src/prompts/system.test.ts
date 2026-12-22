@@ -27,6 +27,12 @@ describe("buildSystemPrompt", () => {
       "- 메모 삭제, 2026년 12월 23일 (수) 오전 12:30 요청: 확인 대기 중",
     );
     expect(prompt).not.toContain("비밀 메모");
+    expect(
+      buildSystemPrompt({
+        now: NOW,
+        actions: [{ kind: "delete_event", status: "done", createdAt: NOW }],
+      }),
+    ).toContain("- 일정 삭제, 2026년 12월 23일 (수) 오전 12:30 요청: 사용자가");
     expect(buildSystemPrompt({ now: NOW, actions: [] })).toBe(
       buildSystemPrompt({ now: NOW }),
     );

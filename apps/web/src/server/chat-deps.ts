@@ -3,12 +3,16 @@ import { randomUUID } from "node:crypto";
 import {
   addMessage,
   addTokens,
+  countOverlaps,
   createConversation,
+  findEvent,
   findMemo,
   getConversation,
   getCurrentUserId,
+  insertEvent,
   insertMemo,
   listActions,
+  listEvents,
   listMemos,
   listMessages,
   reserveRequest,
@@ -17,7 +21,10 @@ import {
 import { getProvider } from "@jarvis/llm/provider";
 import { env } from "@jarvis/shared/env";
 import {
+  createCreateEventTool,
+  createDeleteEventTool,
   createDeleteMemoTool,
+  createListEventsTool,
   createListMemosTool,
   createRegistry,
   createSaveMemoTool,
@@ -37,6 +44,9 @@ function getTools(): ToolRegistry {
     createSaveMemoTool({ insertMemo }),
     createListMemosTool({ listMemos }),
     createDeleteMemoTool({ findMemo }),
+    createCreateEventTool({ insertEvent, countOverlaps }),
+    createListEventsTool({ listEvents }),
+    createDeleteEventTool({ findEvent }),
     createWebSearchTool({ getClient: getSearchClient }),
   ]);
   return registry;

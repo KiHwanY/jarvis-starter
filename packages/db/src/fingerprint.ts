@@ -20,3 +20,25 @@ export function memoFingerprint(memo: {
     )
     .digest("hex");
 }
+
+/** 일정판. 카드에 보여 준 제목·시각이 그대로인지 비교한다. */
+export function eventFingerprint(event: {
+  id: string;
+  title: string;
+  allDay: boolean;
+  startsAt: Date;
+  endsAt: Date | null;
+}): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        "event",
+        event.id,
+        event.title,
+        event.allDay,
+        event.startsAt.toISOString(),
+        event.endsAt?.toISOString() ?? null,
+      ]),
+    )
+    .digest("hex");
+}

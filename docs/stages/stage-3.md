@@ -47,7 +47,7 @@ packages/db/src/voice-usage.ts             # 신규, server-only: reserveStt, ad
 packages/db/src/usage-guards.ts            # 변경: 음성 한도·수량 검증 추가 (+ test)
 packages/db/src/index.ts                   # 변경: export
 packages/db/migrations/0004_*.sql          # drizzle-kit generate
-packages/llm/src/prompts/system.ts         # 변경: VOICE_PROMPT_SUFFIX 추가 (SYSTEM_PROMPT 는 그대로)
+packages/llm/src/prompts/system.ts         # 변경: VOICE_PROMPT_SUFFIX 추가 (본문 규칙은 2b단계의 buildSystemPrompt 가 만든다)
 apps/web/next.config.ts                    # 변경: transpilePackages 에 @jarvis/speech
 apps/web/src/lib/chat-types.ts             # 변경: chatRequestSchema.inputMode
 apps/web/src/lib/voice-types.ts            # 신규(순수): 상한 상수, 요청·응답 스키마, 고정 한국어 문구
@@ -59,7 +59,7 @@ apps/web/src/server/voice.ts               # 신규, server-only: runStt, runTts
 apps/web/src/server/voice-deps.ts          # 신규, server-only: DB·공급자·env 연결
 apps/web/src/app/api/stt/route.ts          # 신규 (+ route.test.ts)
 apps/web/src/app/api/tts/route.ts          # 신규 (+ route.test.ts)
-apps/web/src/components/use-chat.ts        # 신규: chat-view.tsx 의 전송·스트림 처리를 훅으로 옮김
+apps/web/src/components/use-chat.ts        # 변경: 음성 전송 연결 (훅 분리는 2b단계 T3 에서 완료)
 apps/web/src/components/use-voice.ts       # 신규: 마이크·업로드·재생을 상태 기계에 연결
 apps/web/src/components/audio-player.ts    # 신규: Audio 요소 1개 재사용, unlock·play·stop
 apps/web/src/components/voice-button.tsx (+ .module.css)  # 신규: push-to-talk 버튼과 상태 문구
@@ -68,7 +68,7 @@ apps/web/playwright.config.ts, apps/web/e2e/voice.e2e.ts  # 신규 (Q10)
 package.json, apps/web/package.json, .gitignore, .env.example  # 변경: test:e2e, @playwright/test, 산출물 제외, 키 이름
 ```
 
-- `chat-view.tsx` 는 현재 254줄이다. 음성 코드를 더하면 300줄 기준을 넘으므로 전송 로직을 먼저 `use-chat.ts` 로 옮긴다(동작 변경 없음).
+- 전송 로직은 2b단계 T3 에서 이미 `use-chat.ts` 로 옮겼다. 음성 전송도 이 훅의 `send` 를 쓴다.
 - `packages/speech` 는 `docs/architecture.md` 의 디렉터리 목표에 없는 패키지다. 승인되면 T1 에서 그 목록에 한 줄 추가한다. 4단계의 `apps/voice` 도 이 패키지를 그대로 쓴다.
 - 공급자 호출은 Tavily 어댑터(`packages/tools/src/search/tavily.ts`)처럼 `fetch` 로 한다. SDK 를 추가하지 않는다.
 
@@ -168,7 +168,7 @@ inputMode: z.enum(["text", "voice"]).optional()            // 없으면 text. �
          → reserveStt 429 → transcribe(20초) → addSttSeconds(올림한 초, null 이면 60)
          → trim, 4000자 절단 → 비면 422
       → useChat.sendMessage(text, { inputMode: "voice" }) → POST /api/chat (기존 경로 그대로)
-         runChat: system = SYSTEM_PROMPT + VOICE_PROMPT_SUFFIX
+         runChat: system = buildSystemPrompt({ now, inputMode: "voice", actions })
       → done 이벤트를 받은 경우에만 전체 답 텍스트로 POST /api/tts
          toSpeechText → reserveTtsChars(변환 후 글자 수) 429 → synthesize(20초)
       → Blob URL 재생 → 끝나거나 멈추면 대기 상태
@@ -258,14 +258,14 @@ idle → requesting(권한) → recording(hold | locked) → transcribing → an
 ### 신뢰 수준
 
 - 음성에서 나온 텍스트는 사용자가 직접 쓴 메시지와 같은 `user` 메시지로 다룬다. `<untrusted_data>` 로 감싸지 않는다. 감싸면 사용자의 요청까지 무시하게 된다.
-- 다만 오인식이나 주변 사람·TV 소리가 섞일 수 있어 글보다 확실하지 않다. 현재 부작용 있는 툴은 `save_memo` 하나이고, 인식 결과가 항상 화면의 사용자 말풍선에 보이므로 허용한다.
-- `requiresConfirmation: true` 인 툴은 2단계 그대로 실행되지 않는다(fail-closed). 첫 위험 툴을 넣는 단계에서 확인 절차를 설계할 때 **음성 "응"만으로는 실행하지 않는 것**을 기본 전제로 한다.
+- 다만 오인식이나 주변 사람·TV 소리가 섞일 수 있어 글보다 확실하지 않다. 현재 확인 없이 실행되는 부작용 있는 툴은 `save_memo` 와 `create_event`(둘 다 로컬 DB 에 추가만 함)이고, 인식 결과가 항상 화면의 사용자 말풍선에 보이므로 허용한다.
+- `requiresConfirmation: true` 인 툴(`delete_memo`, `delete_event`)은 확인 카드만 만들고, 사용자가 화면의 버튼을 눌러야 실행된다(2b단계). **음성 "응"만으로는 실행하지 않는다.**
 
 ## 작업 분할 (각 작업은 반나절 이내, 독립 커밋)
 
 - [x] **T1 `@jarvis/speech` + env** (의존 없음) — 타입, `audio-format`, `speech-text`, fake 2개, elevenlabs 어댑터 2개(fetch mock: 인증 헤더, 비-2xx·스키마 불일치 → 코드만, abort 전파, 오류 문자열에 키 없음), `speech-provider.ts`, env 키와 테스트, `.env.example`, `architecture.md` 디렉터리 한 줄. 한도 초과 응답 형식은 문서에서 찾지 못했으므로(C5) 어댑터는 429 만 `rate_limited`, 나머지 비-2xx 는 `upstream` 으로 처리한다.
 - [x] **T2 사용량 + API** (T1 다음) — `voice_usage_daily`·0004, `voice-usage.ts`, `read-limited-body.ts`, `voice.ts`, `/api/stt`, `/api/tts`, `inputMode` 와 `VOICE_PROMPT_SUFFIX`. 테스트: 오류 표의 각 상태 코드, 429 때 공급자 호출 0회, 초가 null 이면 60 합산, `inputMode` 가 없으면 system 이 기존과 같음.
-- [ ] **T3 말하기 UI** (T2 다음) — `use-chat.ts` 분리, `voice-machine`·`recording-format` 테스트, `use-voice.ts` 녹음·업로드·취소, `voice-button.tsx`, 오류 문구, "중지" 버튼. 끝나면 말한 내용이 글로 전송되고 답은 글로 보인다.
+- [ ] **T3 말하기 UI** (T2 다음) — `use-chat.ts` 에 음성 전송 연결(분리는 2b단계에서 완료), `voice-machine`·`recording-format` 테스트, `use-voice.ts` 녹음·업로드·취소, `voice-button.tsx`, 오류 문구, "중지" 버튼. 끝나면 말한 내용이 글로 전송되고 답은 글로 보인다.
 - [ ] **T4 읽어 주기 + E2E** (T3 다음) — `audio-player.ts`, 자동 읽기, "듣기"·"읽기 중지", 자동재생 거절 처리, Playwright 설정과 시나리오 7개, README 로드맵·실행 방법 갱신. C8 의 Safari 미확인 항목은 AC14 에서 실제로 확인한다.
 
 ## 완료 기준 (qa가 그대로 실행)
@@ -296,14 +296,14 @@ STT 요청 형식: `curl -s -w '\n%{http_code}\n' -X POST localhost:3000/api/stt
 - **프라이버시**: 음성과 답변 텍스트가 외부 공급자로 나간다. Jarvis 는 음성을 저장하지 않지만 ElevenLabs 는 기본으로 기록을 남기고(`enable_logging` 기본 true), 끄는 옵션은 기업 고객 전용이다. 보관 기간과 학습 사용 여부는 확인한 페이지에 없었다 [C4]. 실제 키를 넣기 전에 사용자가 계정의 데이터 설정과 개인정보 처리방침을 확인한다. 인식된 글은 기존 메시지처럼 DB 에 남는다. 로그에는 상태 코드·바이트 수·걸린 시간만 남기고 인식 결과는 남기지 않는다.
 - **비용**: 녹음 60초 제한은 클라이언트가 지키는 값이라 우회할 수 있다. 2 MiB 안에도 낮은 음질이면 1시간 안팎이 들어갈 수 있다. 요청 수와 초를 함께 제한하고, 실제 초를 합산해 한도를 넘으면 다음 요청부터 막는다. 진행 중이던 요청만큼은 초과할 수 있다(1단계 토큰 한도와 같은 트레이드오프). 공급자가 실제 길이를 돌려주므로 긴 파일도 제대로 센다(응답에 없을 때만 60초로 센다). 하루 한도를 모두 쓰면 STT $0.10 + TTS $0.40 = 약 $0.50 이다.
 - **무음 오인식**: 일부 STT 모델은 무음에서 없는 문장을 만든다. 그대로 전송되면 LLM 비용이 들고 엉뚱한 답이 나온다. 0.5초 미만 차단으로 줄이고 AC12 로 측정한다. 부족하면 클라이언트에서 최대 음량이 기준 미만인 녹음을 버린다(말 끝 감지인 VAD 와는 다르다).
-- **오인식 전송**: 바로 전송하므로 잘못 들은 내용으로 메모가 저장될 수 있다. 말풍선과 툴 칩에 내용이 보이고, 음성용 프롬프트가 애매하면 되묻게 한다. 메모 삭제 툴은 아직 없다.
+- **오인식 전송**: 바로 전송하므로 잘못 들은 내용으로 메모가 저장될 수 있다. 말풍선과 툴 칩에 내용이 보이고, 음성용 프롬프트가 애매하면 되묻게 한다. 일정도 마찬가지다. 메모·일정 삭제는 잘못 들어도 확인 카드가 뜨는 데서 끝난다.
 - **녹음이 켜진 채 남음**: 모든 종료 경로(전송·취소·오류·탭 숨김·화면 이동)에서 트랙을 끈다. AC10(4)로 검증한다.
 - **스피커 소리 재녹음**: 녹음을 시작할 때 재생을 먼저 멈춘다. 버튼으로만 일어나며 말로 끼어드는 기능(4단계)이 아니다.
 - **키 노출**: `ELEVENLABS_API_KEY` 는 `speech-provider.ts` 에서만 읽는다. fetch 오류 객체와 공급자 응답 본문은 로그·응답에 넣지 않는다(AC8).
 - **빌드 환경**: production 은 fake 를 거부하므로 앞으로 빌드에는 LLM·검색 키와 함께 `ELEVENLABS_API_KEY`·`TTS_VOICE_ID`(형식만 맞으면 됨)가 필요하다. 1·2단계의 build AC 를 다시 돌릴 때도 `STT_PROVIDER`, `TTS_PROVIDER` 를 함께 준다. 기존 `.env.local` 에는 새 필수 줄 2개를 추가해야 dev 가 뜬다.
 - **공급자 모델 종료**: 음성 모델은 교체가 잦다(OpenAI 는 TTS 모델을 공지 약 3개월 뒤 종료). 모델 이름을 env 로 바꿀 수 있게 하고, 공급자 교체는 어댑터 파일 추가로 끝나게 한다.
 - **지연**: STT → LLM → TTS 를 차례로 기다리므로 느리다. 3단계는 측정만 하고(AC14), 1.5초 목표는 4단계 스트리밍에서 다룬다.
-- **되돌리기 어려운 동작**: 3단계에 삭제·결제·PC 조작은 없다. 외부 전송은 사용자가 버튼을 누른 녹음과 읽을 답변뿐이다. E2E 가 만든 대화는 자동으로 지우지 않는다(Q10).
+- **되돌리기 어려운 동작**: 메모·일정 삭제는 화면 버튼으로만 실행된다(2b단계). 결제·PC 조작은 없다. 외부 전송은 사용자가 버튼을 누른 녹음과 읽을 답변뿐이다. E2E 가 만든 대화는 자동으로 지우지 않는다(Q10).
 
 ## 결정 사항 (2026-12-22 사용자 승인: 전부 추천안)
 
@@ -313,7 +313,7 @@ STT 요청 형식: `curl -s -w '\n%{http_code}\n' -X POST localhost:3000/api/stt
   - TTS 만 Google Cloud Chirp 3 HD(한국어 음성 30개, 월 100만 자 무료, 이후 $30/100만 자). 무료량이 가장 크지만 결제 계정이 필수이고, API 키 인증이 문서에 없어 OAuth 토큰 처리가 필요하다.
   - 브라우저 내장 음성: 무료지만 브라우저마다 품질이 다르고 서버에서 제한·테스트하기 어렵다.
 - **Q2 `STT_PROVIDER`·`TTS_PROVIDER` 를 필수 값으로 둘지**: → 추천: **기본값 없는 필수 값 2개, `off` 없음**. 2단계 Q2 와 같은 규칙이고 fake 가 실수로 쓰이지 않는다. 대안: `off` 를 허용하면 음성 없이 production 빌드를 할 수 있지만 화면·API 분기가 늘어난다.
-- **Q3 인식 결과를 바로 보낼지**: → 추천: **바로 전송**. "말하면 음성으로 답함"이라는 목표에 맞고, 지금은 되돌리기 어려운 툴이 없다. 대안: 입력창에 채우고 확인 후 전송(오인식에 안전하지만 매번 한 번 더 눌러야 함).
+- **Q3 인식 결과를 바로 보낼지**: → 추천: **바로 전송**. "말하면 음성으로 답함"이라는 목표에 맞고, 되돌리기 어려운 삭제는 화면 버튼으로 따로 확인받는다(2b단계). 대안: 입력창에 채우고 확인 후 전송(오인식에 안전하지만 매번 한 번 더 눌러야 함).
 - **Q4 버튼 방식**: → 추천: **누르고 있기 + 짧게 누르면 고정**. 길게 누르기 어려운 사용자와 스크린리더도 쓸 수 있다. 대안: 누르고 있기만(단순하지만 접근성이 낮음), 토글만(단순하지만 끄는 것을 잊기 쉬움).
 - **Q5 자동으로 읽을 범위**: → 추천: **음성으로 시작한 턴만**, 나머지는 "듣기" 버튼. 조용히 글로 쓸 때 소리가 나지 않고 비용도 준다. 대안: 모든 답 자동 읽기, 켜고 끄는 설정 추가.
 - **Q6 길이 상한**: → 추천: **녹음 60초, 업로드 2 MiB, 읽기 500자**. 비서에게 하는 요청에 충분하고 500자를 넘는 답은 화면으로 보는 편이 빠르다. 대안: 녹음 120초·읽기 1,000자(비용과 대기 시간 증가).

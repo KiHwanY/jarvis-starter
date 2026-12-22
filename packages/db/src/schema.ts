@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   date,
   index,
@@ -123,6 +124,41 @@ export const memos = pgTable(
   ],
 );
 
+/** Jarvis 안에만 저장하는 일정(2b단계). 외부 캘린더와 연동하지 않는다. */
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    // 대화가 지워져도 일정은 남긴다.
+    conversationId: uuid("conversation_id").references(() => conversations.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull(),
+    allDay: boolean("all_day").notNull().default(false),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    // 종료를 말하지 않았으면 null. 종일이면 마지막 날 다음 날 00:00(KST).
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("events_user_starts_idx").on(t.userId, t.startsAt),
+    check(
+      "events_title_length",
+      sql`char_length(${t.title}) between 1 and 200`,
+    ),
+    check("events_ends_after_start", sql`${t.endsAt} > ${t.startsAt}`),
+    check(
+      "events_all_day_has_end",
+      sql`not ${t.allDay} or ${t.endsAt} is not null`,
+    ),
+  ],
+);
+
 export const toolCallStatus = pgEnum("tool_call_status", [
   "ok",
   "error",
@@ -193,6 +229,7 @@ export type ConversationSummary = Pick<
   Conversation,
   "id" | "title" | "updatedAt"
 >;
+export type CalendarEvent = typeof events.$inferSelect;
 export type Memo = typeof memos.$inferSelect;
 export type PendingAction = typeof pendingActions.$inferSelect;
 export type StoredToolCall = typeof toolCalls.$inferSelect;

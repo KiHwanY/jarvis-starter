@@ -29,7 +29,23 @@ export interface FakeProviderOptions {
 const TOOL_RESULT_PREVIEW_CHARS = 120;
 /** 목록 결과는 앞부분이 untrusted 안내문이라 더 길게 보여 준다. */
 const LIST_RESULT_PREVIEW_CHARS = 600;
-const DELETE_MEMO_PHRASE = "메모 지워줘";
+/** "<검색어> … 지워줘": 목록을 조회한 다음 첫 id 로 삭제 확인을 요청한다. */
+const DELETE_FLOWS = [
+  {
+    phrase: "메모 지워줘",
+    list: "list_memos",
+    remove: "delete_memo",
+    idKey: "memoId",
+  },
+  {
+    phrase: "일정 지워줘",
+    list: "list_events",
+    remove: "delete_event",
+    idKey: "eventId",
+  },
+] as const;
+const CREATE_EVENT = /일정 등록 ([^\s~]+)(?:~(\S+))? (.+)/;
+const LIST_EVENTS = /일정 목록(?: ([^\s~]+)~(\S+))?/;
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -65,7 +81,7 @@ function before(text: string, keyword: string): string {
 
 /**
  * 키워드 모드(curl·qa 용): 해당 툴이 주어졌고 toolChoice 가 none 이 아닐 때만 툴을 부른다.
- * 순서: "메모해줘" → save_memo, "메모 목록" → list_memos, "<검색어> 메모 지워줘" → list_memos → delete_memo, "몇 시"/"시간" → get_current_time, "검색" → web_search.
+ * 순서: "메모해줘" → save_memo, "메모 목록" → list_memos, "<검색어> 메모(일정) 지워줘" → list_* → delete_*, "일정 등록 <start>[~<end>] <제목>" → create_event, "일정 목록 [<from>~<to>]" → list_events, "몇 시"/"시간" → get_current_time, "검색" → web_search.
  */
 function keywordTurn(
   messages: readonly LlmMessage[],
@@ -85,14 +101,12 @@ function keywordTurn(
     const isList = calledName?.startsWith("list_") === true;
     const request = messages.findLast(isUserMessage)?.content ?? "";
     const targetId = /id: ([0-9a-f-]{36})/.exec(first)?.[1];
-    if (
-      calledName === "list_memos" &&
-      request.includes(DELETE_MEMO_PHRASE) &&
-      targetId !== undefined &&
-      has("delete_memo")
-    ) {
+    const flow = DELETE_FLOWS.find(
+      (f) => f.list === calledName && request.includes(f.phrase),
+    );
+    if (flow !== undefined && targetId !== undefined && has(flow.remove)) {
       return {
-        toolCalls: [{ name: "delete_memo", input: { memoId: targetId } }],
+        toolCalls: [{ name: flow.remove, input: { [flow.idKey]: targetId } }],
       };
     }
     const previewChars = isList
@@ -111,16 +125,39 @@ function keywordTurn(
         ],
       };
     }
-    if (text.includes(DELETE_MEMO_PHRASE) && has("list_memos")) {
-      const query = before(text, DELETE_MEMO_PHRASE);
+    const flow = DELETE_FLOWS.find((f) => text.includes(f.phrase));
+    if (flow !== undefined && has(flow.list)) {
+      const query = before(text, flow.phrase);
       return {
-        toolCalls: [
-          { name: "list_memos", input: query === "" ? {} : { query } },
-        ],
+        toolCalls: [{ name: flow.list, input: query === "" ? {} : { query } }],
       };
     }
     if (text.includes("메모 목록") && has("list_memos")) {
       return { toolCalls: [{ name: "list_memos", input: {} }] };
+    }
+    const created = CREATE_EVENT.exec(text);
+    if (created !== null && has("create_event")) {
+      const [, start, end, title] = created;
+      return {
+        toolCalls: [
+          {
+            name: "create_event",
+            input: { title, start, ...(end === undefined ? {} : { end }) },
+          },
+        ],
+      };
+    }
+    const listed = LIST_EVENTS.exec(text);
+    if (listed !== null && has("list_events")) {
+      const [, from, to] = listed;
+      return {
+        toolCalls: [
+          {
+            name: "list_events",
+            input: from === undefined ? {} : { from, to },
+          },
+        ],
+      };
     }
     if (
       (text.includes("몇 시") || text.includes("시간")) &&

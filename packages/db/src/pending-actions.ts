@@ -5,8 +5,14 @@ import {
 } from "@jarvis/shared/actions";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "./client";
-import { memoFingerprint } from "./fingerprint";
-import { memos, messages, type PendingAction, pendingActions } from "./schema";
+import { eventFingerprint, memoFingerprint } from "./fingerprint";
+import {
+  events,
+  memos,
+  messages,
+  type PendingAction,
+  pendingActions,
+} from "./schema";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -87,6 +93,25 @@ async function deleteTarget(
         return false;
       }
       await tx.delete(memos).where(target);
+      return true;
+    }
+    case "delete_event": {
+      const target = and(
+        eq(events.id, action.targetId),
+        eq(events.userId, userId),
+      );
+      const [event] = await tx
+        .select()
+        .from(events)
+        .where(target)
+        .for("update");
+      if (
+        event === undefined ||
+        eventFingerprint(event) !== action.fingerprint
+      ) {
+        return false;
+      }
+      await tx.delete(events).where(target);
       return true;
     }
   }
