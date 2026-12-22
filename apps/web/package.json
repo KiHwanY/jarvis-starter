@@ -13,6 +13,7 @@
     "@jarvis/db": "workspace:*",
     "@jarvis/llm": "workspace:*",
     "@jarvis/shared": "workspace:*",
+    "@jarvis/speech": "workspace:*",
     "@jarvis/tools": "workspace:*",
     "next": "16.5.2",
     "react": "19.3.1",

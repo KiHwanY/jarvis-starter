@@ -23,3 +23,9 @@ export {
   reserveRequest,
   type UsageLimits,
 } from "./usage";
+export {
+  addSttSeconds,
+  reserveStt,
+  reserveTtsChars,
+  type SttLimits,
+} from "./voice-usage";

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { assertTokenCount, assertUsageLimits } from "./usage-guards";
+import {
+  assertNonNegativeInteger,
+  assertPositiveInteger,
+  assertTokenCount,
+  assertUsageLimits,
+} from "./usage-guards";
 
 describe("assertUsageLimits", () => {
   it("accepts positive integers", () => {
@@ -33,4 +38,24 @@ describe("assertTokenCount", () => {
       expect(() => assertTokenCount(bad)).toThrow(RangeError);
     },
   );
+});
+
+describe("voice usage guards", () => {
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    "assertPositiveInteger rejects %s and names the field",
+    (bad) => {
+      expect(() => assertPositiveInteger("tts chars", bad)).toThrow(
+        "tts chars must be a positive integer",
+      );
+    },
+  );
+
+  it("assertNonNegativeInteger allows zero but not fractions or negatives", () => {
+    expect(() => assertNonNegativeInteger("stt seconds", 0)).not.toThrow();
+    for (const bad of [-1, 2.4, Number.NaN]) {
+      expect(() => assertNonNegativeInteger("stt seconds", bad)).toThrow(
+        RangeError,
+      );
+    }
+  });
 });

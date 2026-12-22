@@ -4,6 +4,7 @@ import {
   type ChatMessage,
   type LlmProvider,
   SYSTEM_PROMPT,
+  VOICE_PROMPT_SUFFIX,
 } from "@jarvis/llm";
 import type { ToolRegistry } from "@jarvis/tools";
 import {
@@ -134,7 +135,10 @@ export async function runChat(
     const loop = runAgentLoop(context, signal, {
       provider,
       registry: tools,
-      system: SYSTEM_PROMPT,
+      system:
+        input.inputMode === "voice"
+          ? `${SYSTEM_PROMPT}\n\n${VOICE_PROMPT_SUFFIX}`
+          : SYSTEM_PROMPT,
       userId: deps.userId,
       conversationId,
       turnId,

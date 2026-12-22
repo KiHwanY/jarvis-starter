@@ -1,6 +1,6 @@
 // 클라이언트에서도 import 해도 안전한 것만 둔다. 키를 읽는 getProvider 는 "@jarvis/llm/provider"(server-only).
 export { buildContext, type ContextLimits } from "./context";
-export { SYSTEM_PROMPT } from "./prompts/system";
+export { SYSTEM_PROMPT, VOICE_PROMPT_SUFFIX } from "./prompts/system";
 export {
   createFakeProvider,
   type FakeProviderOptions,

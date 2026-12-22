@@ -38,7 +38,7 @@
 | 0. 기반 | 모노레포, Next.js, DB, 린트/테스트 | [stage-0.md](docs/stages/stage-0.md) | 4/4 | 10/10 | 완료 |
 | 1. 텍스트 비서 | 채팅 UI, LLM 스트리밍, 대화 저장 | [stage-1.md](docs/stages/stage-1.md) | 4/4 | 11/11 | 완료 |
 | 2. 툴 호출 | 현재 시간, 메모 저장, 웹 검색 | [stage-2.md](docs/stages/stage-2.md) | 4/4 | 12/12 | 완료 |
-| 3. 음성 입출력 | 버튼 누르고 말하기, STT, TTS | [stage-3.md](docs/stages/stage-3.md) | 1/4 | 2/15 | 진행 중 |
+| 3. 음성 입출력 | 버튼 누르고 말하기, STT, TTS | [stage-3.md](docs/stages/stage-3.md) | 2/4 | 9/15 | 진행 중 |
 | 4. 실시간 대화 | VAD, 말 끊기, 스트리밍 TTS | 작성 전 | - | - | 예정 |
 | 5. 멀티 에이전트 | 라우터 + 전문 에이전트, MCP | 작성 전 | - | - | 예정 |
 | 6. 메모리 | pgvector 장기 기억, 선호 요약 | 작성 전 | - | - | 예정 |
@@ -80,7 +80,7 @@
 <summary><b>3단계: 음성 입출력</b> (진행 중)</summary>
 
 - [x] T1 음성 어댑터(`packages/speech`) + 환경변수
-- [ ] T2 음성 사용량 테이블 + `/api/stt`, `/api/tts`
+- [x] T2 음성 사용량 테이블 + `/api/stt`, `/api/tts`
 - [ ] T3 말하기 버튼, 녹음, 취소, 오류 표시
 - [ ] T4 답변 읽어 주기 + Playwright E2E
 

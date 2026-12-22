@@ -82,6 +82,22 @@ export const llmUsageDaily = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.day] })],
 );
 
+/** 음성 일일 사용량. 단위(초·글자)가 토큰과 달라 LLM 사용량과 따로 둔다. */
+export const voiceUsageDaily = pgTable(
+  "voice_usage_daily",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    // llm_usage_daily 와 같은 Asia/Seoul 기준 날짜.
+    day: date("day", { mode: "string" }).notNull(),
+    sttRequestCount: integer("stt_request_count").notNull().default(0),
+    sttSeconds: integer("stt_seconds").notNull().default(0),
+    ttsChars: integer("tts_chars").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day] })],
+);
+
 export const memos = pgTable(
   "memos",
   {

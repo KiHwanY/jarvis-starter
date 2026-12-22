@@ -131,7 +131,7 @@ inputMode: z.enum(["text", "voice"]).optional()            // 없으면 text. �
 | --- | --- | --- |
 | 요청 | 본문 = 음성 바이트 그대로, `Content-Type: audio/webm·mp4·ogg`(`;codecs=` 허용) | `Content-Type: application/json`, `{"text": "<답변 원문>"}` |
 | 성공 | 200 `{"text":"지금 몇 시야"}` | 200, 본문 = 음성 바이트, `Content-Type: audio/mpeg`(fake 는 `audio/wav`) |
-| 마감 | 20초 | 20초 |
+| 마감(본문 읽기, 공급자 호출 각각) | 20초 | 20초 |
 
 공통: `runtime = "nodejs"`, `Cache-Control: no-store`. 오류는 `{"error": code, "message": "<고정 한국어 문구>"}` 이며 공급자 원문은 넣지 않는다.
 
@@ -176,7 +176,7 @@ inputMode: z.enum(["text", "voice"]).optional()            // 없으면 text. �
 
 - 답이 `error` 로 끝났거나 취소됐으면 읽지 않는다.
 - 사용자가 입력창에 쓰던 글은 음성 전송 때 지우지 않는다.
-- 사용량은 1단계와 같은 원칙이다. 공급자를 부르기 전에 예약하고, 실패·취소해도 예약은 돌려주지 않는다. 사용한 초는 예약과 같은 날짜에 더한다.
+- 사용량은 1단계와 같은 원칙이다. 공급자를 부르기 전에 예약하고, 실패·취소해도 예약은 돌려주지 않는다. 사용한 초는 예약과 같은 날짜에 더한다. 공급자 호출이 마감이나 취소로 끝나면 과금됐을 수 있으므로 60초로 센다.
 - 마지막으로 재생한 답 1개의 음성만 브라우저 메모리에 둔다. 같은 답을 다시 들을 때 비용이 들지 않는다. 새 음성으로 바뀌거나 화면을 떠나면 `URL.revokeObjectURL` 한다.
 - **4단계 확장 지점**: 어댑터에 스트리밍 메서드를 나중에 추가할 수 있고, `toSpeechText` 와 상태 기계는 그대로 쓴다. 3단계에서는 미리 만들지 않는다.
 
@@ -264,7 +264,7 @@ idle → requesting(권한) → recording(hold | locked) → transcribing → an
 ## 작업 분할 (각 작업은 반나절 이내, 독립 커밋)
 
 - [x] **T1 `@jarvis/speech` + env** (의존 없음) — 타입, `audio-format`, `speech-text`, fake 2개, elevenlabs 어댑터 2개(fetch mock: 인증 헤더, 비-2xx·스키마 불일치 → 코드만, abort 전파, 오류 문자열에 키 없음), `speech-provider.ts`, env 키와 테스트, `.env.example`, `architecture.md` 디렉터리 한 줄. 한도 초과 응답 형식은 문서에서 찾지 못했으므로(C5) 어댑터는 429 만 `rate_limited`, 나머지 비-2xx 는 `upstream` 으로 처리한다.
-- [ ] **T2 사용량 + API** (T1 다음) — `voice_usage_daily`·0004, `voice-usage.ts`, `read-limited-body.ts`, `voice.ts`, `/api/stt`, `/api/tts`, `inputMode` 와 `VOICE_PROMPT_SUFFIX`. 테스트: 오류 표의 각 상태 코드, 429 때 공급자 호출 0회, 초가 null 이면 60 합산, `inputMode` 가 없으면 system 이 기존과 같음.
+- [x] **T2 사용량 + API** (T1 다음) — `voice_usage_daily`·0004, `voice-usage.ts`, `read-limited-body.ts`, `voice.ts`, `/api/stt`, `/api/tts`, `inputMode` 와 `VOICE_PROMPT_SUFFIX`. 테스트: 오류 표의 각 상태 코드, 429 때 공급자 호출 0회, 초가 null 이면 60 합산, `inputMode` 가 없으면 system 이 기존과 같음.
 - [ ] **T3 말하기 UI** (T2 다음) — `use-chat.ts` 분리, `voice-machine`·`recording-format` 테스트, `use-voice.ts` 녹음·업로드·취소, `voice-button.tsx`, 오류 문구, "중지" 버튼. 끝나면 말한 내용이 글로 전송되고 답은 글로 보인다.
 - [ ] **T4 읽어 주기 + E2E** (T3 다음) — `audio-player.ts`, 자동 읽기, "듣기"·"읽기 중지", 자동재생 거절 처리, Playwright 설정과 시나리오 7개, README 로드맵·실행 방법 갱신. C8 의 Safari 미확인 항목은 AC14 에서 실제로 확인한다.
 
@@ -275,15 +275,15 @@ idle → requesting(권한) → recording(hold | locked) → transcribing → an
 STT 요청 형식: `curl -s -w '\n%{http_code}\n' -X POST localhost:3000/api/stt -H 'content-type: audio/webm;codecs=opus' --data-binary @$D/default.webm`.
 비용 표시: **[STT 키]**, **[TTS 키]**, **[LLM 키]** 만 실제 호출이다. 단가는 STT $0.20/시간, TTS $0.04/1,000자이며 AC12~AC14 의 음성 비용은 $0.1 미만이다(계산값). 나머지는 키 없이 실행한다.
 
-- [ ] **AC1 STT(fake)**: `default.webm` → 200, `{"text":"지금 몇 시야"}`. `memo.webm` → 200, `{"text":"우유 사기 메모해줘"}`. `empty.webm` → 422 `"error":"no_speech"`.
-- [ ] **AC2 업로드 검증**: (a) `content-type: text/plain` → 415. (b) `default.webm` 을 `audio/mp4` 로 → 415. (c) 빈 파일 → 400. (d) `head -c 2097153 /dev/zero > $D/big.webm` → 413. (e) (d)를 `-H 'transfer-encoding: chunked'` 로 → 413. (a)~(e) 전후로 `psql "select coalesce(sum(stt_request_count),0) from voice_usage_daily"` 값이 같음.
-- [ ] **AC3 TTS(fake)**: `curl -s -o $D/a.wav -w '%{http_code} %{content_type}' -X POST localhost:3000/api/tts -H 'content-type: application/json' -d '{"text":"안녕하세요"}'` → `200 audio/wav`, `head -c 4 $D/a.wav` = `RIFF`. `{"text":""}` → 400. `{"text":"---"}` → 400. `content-type: text/plain` → 415.
+- [x] **AC1 STT(fake)**: `default.webm` → 200, `{"text":"지금 몇 시야"}`. `memo.webm` → 200, `{"text":"우유 사기 메모해줘"}`. `empty.webm` → 422 `"error":"no_speech"`.
+- [x] **AC2 업로드 검증**: (a) `content-type: text/plain` → 415. (b) `default.webm` 을 `audio/mp4` 로 → 415. (c) 빈 파일 → 400. (d) `head -c 2097153 /dev/zero > $D/big.webm` → 413. (e) (d)를 `-H 'transfer-encoding: chunked'` 로 → 413. (a)~(e) 전후로 `psql "select coalesce(sum(stt_request_count),0) from voice_usage_daily"` 값이 같음.
+- [x] **AC3 TTS(fake)**: `curl -s -o $D/a.wav -w '%{http_code} %{content_type}' -X POST localhost:3000/api/tts -H 'content-type: application/json' -d '{"text":"안녕하세요"}'` → `200 audio/wav`, `head -c 4 $D/a.wav` = `RIFF`. `{"text":""}` → 400. `{"text":"---"}` → 400. `content-type: text/plain` → 415.
 - [x] **AC4 읽기 변환(단위)**: `bun run test` 에서 통과. `**굵게** [네이버](https://naver.com) https://a.b/c` → `굵게 네이버 링크`. 코드 블록 → 안내 문구만. 2,000자 입력 → 결과 500자 이하, `나머지는 화면에서 확인해 주세요.` 로 끝나고 `truncated: true`.
-- [ ] **AC5 사용량(fake)**: 오늘 행 `psql "select stt_request_count, stt_seconds, tts_chars from voice_usage_daily where day=(now() at time zone 'Asia/Seoul')::date"` 기록(없으면 0) → AC1 `default.webm` 1회와 `안녕하세요` TTS 1회 → 각각 +1, +3, +5. `llm_usage_daily` 는 변화 없음.
-- [ ] **AC6 일일 한도(fake)**: dev 를 `VOICE_DAILY_STT_REQUEST_LIMIT=1 VOICE_DAILY_TTS_CHAR_LIMIT=1 bun run dev` 로 재시작(오늘 STT 1회 이상 사용한 상태) → `/api/stt`, `/api/tts` 모두 429 `daily_limit_exceeded` + 한국어 `message`. 같은 상태에서 `/api/chat` 은 200. 단위 테스트 "429 시 공급자 호출 0회" 통과. 확인 후 원래대로 재시작.
+- [x] **AC5 사용량(fake)**: 오늘 행 `psql "select stt_request_count, stt_seconds, tts_chars from voice_usage_daily where day=(now() at time zone 'Asia/Seoul')::date"` 기록(없으면 0) → AC1 `default.webm` 1회와 `안녕하세요` TTS 1회 → 각각 +1, +3, +5. `llm_usage_daily` 는 변화 없음.
+- [x] **AC6 일일 한도(fake)**: dev 를 `VOICE_DAILY_STT_REQUEST_LIMIT=1 VOICE_DAILY_TTS_CHAR_LIMIT=1 bun run dev` 로 재시작(오늘 STT 1회 이상 사용한 상태) → `/api/stt`, `/api/tts` 모두 429 `daily_limit_exceeded` + 한국어 `message`. 같은 상태에서 `/api/chat` 은 200. 단위 테스트 "429 시 공급자 호출 0회" 통과. 확인 후 원래대로 재시작.
 - [x] **AC7 env 검증**: `STT_PROVIDER=elevenlabs ELEVENLABS_API_KEY= bun run build` → exit ≠ 0, 출력에 `ELEVENLABS_API_KEY`. `TTS_PROVIDER=elevenlabs TTS_VOICE_ID= bun run build` → exit ≠ 0, 출력에 `TTS_VOICE_ID`. `STT_PROVIDER= bun run build` → exit ≠ 0, 출력에 `STT_PROVIDER`. `TTS_PROVIDER=fake bun run build` → exit ≠ 0, 출력에 `TTS_PROVIDER`.
-- [ ] **AC8 키 비노출**: 가짜 키 `ELEVENLABS_API_KEY=sk-qa-marker-5d1f8b3a7c9e2046` 와 `STT_PROVIDER=elevenlabs TTS_PROVIDER=elevenlabs TTS_VOICE_ID=qa0000`(LLM·검색도 형식만 맞는 실제 공급자 설정)로 `bun run build` exit 0 → `grep -r "sk-qa-marker" apps/web/.next/static` 0줄. 같은 설정의 dev 에서 AC1·AC3 요청 → 502 `upstream`, 응답과 dev 로그에 `sk-qa-marker` 0회.
-- [ ] **AC9 음성 비저장**: `memo.webm` 전송 후 dev 로그에 `우유 사기`·`FAKE_STT` 0회. `\d messages`, `\d voice_usage_daily` 에 `bytea` 컬럼 없음. `grep -rnE "writeFile|createWriteStream" apps/web/src packages/speech/src` 0줄.
+- [x] **AC8 키 비노출**: 가짜 키 `ELEVENLABS_API_KEY=sk-qa-marker-5d1f8b3a7c9e2046` 와 `STT_PROVIDER=elevenlabs TTS_PROVIDER=elevenlabs TTS_VOICE_ID=qa0000`(LLM·검색도 형식만 맞는 실제 공급자 설정)로 `bun run build` exit 0 → `grep -r "sk-qa-marker" apps/web/.next/static` 0줄. 같은 설정의 dev 에서 AC1·AC3 요청 → 502 `upstream`, 응답과 dev 로그에 `sk-qa-marker` 0회.
+- [x] **AC9 음성 비저장**: `memo.webm` 전송 후 dev 로그에 `우유 사기`·`FAKE_STT` 0회. `\d messages`, `\d voice_usage_daily` 에 `bytea` 컬럼 없음. `grep -rnE "writeFile|createWriteStream" apps/web/src packages/speech/src` 0줄.
 - [ ] **AC10 E2E(fake)**: dev 를 끄고 `bun run test:e2e` → exit 0, 아래 7개 통과. (1) 1초 누르고 떼기 → 사용자 말풍선 `지금 몇 시야`, 시간 툴 칩 완료, 답 표시, `/api/tts` 200, "답을 읽고 있어요" 표시 후 사라짐. (2) 버튼에 포커스하고 Space 1초 → (1)과 같은 전송. (3) 짧게 눌러 고정 → 1초 뒤 다시 누르면 전송. (4) 녹음 중 Esc → `/api/stt` 요청 0회, 모든 마이크 트랙 `readyState` 가 `ended`. (5) `getUserMedia` 를 `NotAllowedError` 로 대체 → 권한 문구, 글 전송은 정상. (6) `MediaRecorder` 제거 → 마이크 버튼 비활성과 미지원 문구. (7) 답 재생의 `play()` 를 `NotAllowedError` 로 대체 → "듣기" 안내, 복구 후 누르면 재생되고 `/api/tts` 요청은 총 1회.
 - [ ] **AC11 글 턴 회귀(fake)**: 글로 "안녕" 전송 → `/api/tts` 요청 0회. "듣기" 클릭 → 요청 1회와 재생. 1단계 AC2~AC4, 2단계 AC1~AC3 재실행 통과.
 - [ ] **AC12 실제 STT [STT 키]**: macOS 에서 `say -v Yuna -o $D/s.aiff "내일 오전에 우유 사기 메모해줘"`(Yuna 음성 필요) → `afconvert -f mp4f -d aac $D/s.aiff $D/s.mp4` → `content-type: audio/mp4` 로 3회 전송 → 3회 모두 200, `text` 에 `우유` 와 `메모` 포함. 3회 미만이면 한국어 정확도 문제로 보고 Q1 의 STT 대안으로 바꿀지 사용자에게 묻는다. 이어서 `say -v Yuna -o $D/q.aiff "[[slnc 3000]]"` 로 만든 무음 3초를 3회 전송하고 결과를 기록. 422 가 3회 미만이면 리스크 "무음 오인식"의 대응을 넣고 재검증.

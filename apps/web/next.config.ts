@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
     "@jarvis/db",
     "@jarvis/llm",
     "@jarvis/shared",
+    "@jarvis/speech",
     "@jarvis/tools",
   ],
   experimental: {

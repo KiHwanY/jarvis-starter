@@ -1,9 +1,13 @@
 import { z } from "zod";
 
+/** 사용자 메시지 상한. 음성 인식 결과도 이 길이에 맞춘다. */
+export const MAX_MESSAGE_CHARS = 4000;
+
 /** POST /api/chat 요청 본문. */
 export const chatRequestSchema = z.object({
   conversationId: z.uuid().optional(), // 없으면 새 대화
-  message: z.string().trim().min(1).max(4000),
+  message: z.string().trim().min(1).max(MAX_MESSAGE_CHARS),
+  inputMode: z.enum(["text", "voice"]).optional(), // 없으면 text
 });
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 
