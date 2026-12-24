@@ -15,19 +15,34 @@ interface VoiceButtonProps {
   voice: Voice;
   /** 답을 만드는 중. 새로 녹음하지 못한다. */
   pending: boolean;
+  /** 새로 말하기 시작할 때. 읽고 있던 답을 멈춘다. */
+  onPress: () => void;
+  /** 누르거나 뗀 순간(사용자 동작 안). 소리 재생의 잠금을 푼다. */
+  onGesture: () => void;
 }
 
 /** 누르고 말하기 버튼. 짧게 누르면 녹음이 고정되고 다시 누르면 끝난다(Q4). */
-export function VoiceButton({ ref, voice, pending }: VoiceButtonProps) {
+export function VoiceButton({
+  ref,
+  voice,
+  pending,
+  onPress,
+  onGesture,
+}: VoiceButtonProps) {
   const { phase } = voice.state;
   const recording = phase === "recording";
   const busy = pending || phase === "transcribing" || phase === "answering";
 
   const press = () => {
-    if (!busy) voice.dispatch({ type: "press", at: performance.now() });
+    if (busy) return;
+    onPress();
+    onGesture();
+    voice.dispatch({ type: "press", at: performance.now() });
   };
-  const release = () =>
+  const release = () => {
+    onGesture(); // 터치는 누를 때가 아니라 뗄 때 사용자 동작으로 인정된다.
     voice.dispatch({ type: "release", at: performance.now() });
+  };
   const lose = () => voice.dispatch({ type: "pressLost" });
 
   function onPointerDown(event: PointerEvent<HTMLButtonElement>) {

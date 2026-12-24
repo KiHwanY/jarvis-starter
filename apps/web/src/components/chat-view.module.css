@@ -172,7 +172,7 @@
     repeat-y;
   animation: flow 0.9s linear infinite;
 }
-.assistant[data-streaming="true"]::after {
+.assistant[data-streaming="true"] .content::after {
   content: "";
   display: inline-block;
   width: 9px;
@@ -184,7 +184,7 @@
   animation: blink 0.8s steps(2, jump-none) infinite;
 }
 /* 확인 카드 뒤에서는 커서가 한 줄을 차지해, 답이 끝날 때 버튼이 움직인다. */
-.assistant[data-streaming="true"]:has(section)::after {
+.assistant[data-streaming="true"]:has(section) .content::after {
   display: none;
 }
 .empty {
@@ -249,6 +249,28 @@
   to {
     clip-path: inset(0);
   }
+}
+.listen {
+  display: block;
+  min-height: 32px;
+  margin-top: 10px;
+  padding: 2px 14px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--arc);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.listen[data-waiting="true"] {
+  visibility: hidden;
+}
+.listen:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.listen:hover:enabled {
+  background: rgb(94 214 255 / 14%);
 }
 .error {
   color: var(--danger);

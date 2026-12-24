@@ -8,9 +8,12 @@ export const MIN_RECORDING_MS = 500;
 export const HOLD_THRESHOLD_MS = 300;
 export const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 
+/** 읽을 답변 원문의 상한. 실제로 읽는 길이는 서버가 훨씬 짧게 자른다. */
+export const MAX_TTS_INPUT_CHARS = 20_000;
+
 /** POST /api/tts 요청 본문. text 는 답변 원문이고, 읽기용 변환은 서버가 한다. */
 export const ttsRequestSchema = z.object({
-  text: z.string().trim().min(1).max(20_000),
+  text: z.string().trim().min(1).max(MAX_TTS_INPUT_CHARS),
 });
 
 /** POST /api/stt 성공 응답. */

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { VoiceBlock } from "../lib/recording-format";
+import type { SpeakerState } from "../lib/speaker";
 import type { VoiceState } from "../lib/voice-machine";
 import { isCancellable } from "./use-voice";
 import styles from "./voice-status.module.css";
@@ -47,25 +48,30 @@ function Elapsed({ startedAt }: { startedAt: number }) {
 interface VoiceStatusProps {
   state: VoiceState;
   block: VoiceBlock | null | undefined;
+  speaker: SpeakerState;
   /** 답을 받는 중이라 멈출 수 있는지. 글로 보낸 턴도 멈출 수 있다. */
   stoppable: boolean;
   /** byKeyboard: 키보드나 스크린리더로 눌렀다. 버튼이 사라지므로 초점을 옮겨야 한다. */
   onCancel: (byKeyboard: boolean) => void;
   onStop: (byKeyboard: boolean) => void;
+  onStopReading: (byKeyboard: boolean) => void;
 }
 
 /** 입력창 위의 음성 상태·오류 문구와 취소·중지 버튼. */
 export function VoiceStatus({
   state,
   block,
+  speaker,
   stoppable,
   onCancel,
   onStop,
+  onStopReading,
 }: VoiceStatusProps) {
+  const reading = speaker.phase !== "idle";
   const text =
-    block === null || block === undefined
-      ? voiceText(state)
-      : BLOCK_NOTICES[block];
+    voiceText(state) ??
+    (reading ? "답을 읽고 있어요" : speaker.notice) ??
+    (block ? BLOCK_NOTICES[block] : null);
   return (
     <div className={styles.row}>
       {/* 문구가 바뀔 때 낭독되도록 비어 있어도 그대로 둔다. */}
@@ -87,6 +93,15 @@ export function VoiceStatus({
           onClick={(event) => onStop(event.detail === 0)}
         >
           중지
+        </button>
+      )}
+      {reading && (
+        <button
+          type="button"
+          className={styles.button}
+          onClick={(event) => onStopReading(event.detail === 0)}
+        >
+          읽기 중지
         </button>
       )}
     </div>

@@ -1,6 +1,7 @@
 import { createElement, createRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { SPEAKER_IDLE, type SpeakerState } from "../lib/speaker";
 import type { VoiceState } from "../lib/voice-machine";
 import { Composer } from "./composer";
 import { VoiceButton } from "./voice-button";
@@ -14,14 +15,21 @@ const RECORDING: VoiceState = {
   endingSoon: false,
 };
 
-function status(state: VoiceState, stoppable = false): string {
+function status(
+  state: VoiceState,
+  stoppable = false,
+  speaker: SpeakerState = SPEAKER_IDLE,
+  block: null | "unsupported" = null,
+): string {
   return renderToStaticMarkup(
     createElement(VoiceStatus, {
       state,
-      block: null,
+      block,
+      speaker,
       stoppable,
       onCancel: noop,
       onStop: noop,
+      onStopReading: noop,
     }),
   );
 }
@@ -45,6 +53,16 @@ describe("VoiceStatus", () => {
     expect(html).toContain("중지</button>");
     expect(html).not.toContain("취소");
   });
+
+  it("읽는 중이면 마이크를 쓸 수 없는 브라우저에서도 읽기 중지가 나온다", () => {
+    const idle: VoiceState = { phase: "idle", notice: null };
+    const html = status(idle, false, { phase: "playing" }, "unsupported");
+    expect(html).toContain("답을 읽고 있어요");
+    expect(html).toContain("읽기 중지</button>");
+    expect(status(idle, false, SPEAKER_IDLE, "unsupported")).toContain(
+      "이 브라우저에서는",
+    );
+  });
 });
 
 describe("VoiceButton", () => {
@@ -53,6 +71,8 @@ describe("VoiceButton", () => {
       createElement(VoiceButton, {
         voice: { state, block, dispatch: noop, cancel: noop },
         pending: false,
+        onPress: noop,
+        onGesture: noop,
       }),
     );
 

@@ -13,6 +13,7 @@ import { HudClock } from "./hud-clock";
 import { HudHalo } from "./hud-halo";
 import { ToolChip } from "./tool-chip";
 import { isLocalId, useChat } from "./use-chat";
+import { useSpeaker } from "./use-speaker";
 import { useStickToBottom } from "./use-stick-to-bottom";
 import { useVoice } from "./use-voice";
 import { VoiceButton } from "./voice-button";
@@ -26,12 +27,15 @@ interface ChatViewProps {
   initialMessages: ChatViewMessage[];
   /** 서버 설정에서 음성 인식을 껐으면 false. 말하기 버튼을 두지 않는다. */
   voiceEnabled: boolean;
+  /** 음성 합성을 껐으면 false. 답을 읽지 않고 "듣기"도 두지 않는다. */
+  speechEnabled: boolean;
 }
 
 export function ChatView({
   conversationId,
   initialMessages,
   voiceEnabled,
+  speechEnabled,
 }: ChatViewProps) {
   const router = useRouter();
   const {
@@ -45,12 +49,17 @@ export function ChatView({
   } = useChat({ conversationId, initialMessages });
   const [draft, setDraft] = useState(() => draftFor(conversationId));
   useEffect(clearDraft, []);
+  const { state: speakerState, speaker } = useSpeaker(conversationId);
   const voice = useVoice(async (text) => {
     const unsent = draft; // 답을 받는 동안에는 입력창이 잠겨 바뀌지 않는다.
     const answer = await send(text, "voice");
     // 실패한 턴에서는 화면이 그대로라 넘길 것이 없다.
-    if (answer !== null && conversationId === undefined)
+    if (answer === null) return;
+    if (conversationId === undefined)
       handOffDraft(currentConversationId(), unsent);
+    // 음성으로 물은 답만 스스로 읽는다(Q5).
+    if (speechEnabled && answer.trim() !== "")
+      void speaker.speak(answer, currentConversationId());
   });
   const micRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -117,7 +126,9 @@ export function ChatView({
               </div>
             )}
             {/* LLM 출력은 텍스트 노드로만 렌더링한다(HTML 미해석). */}
-            {m.content === "" && pending ? "…" : m.content}
+            <span className={styles.content}>
+              {m.content === "" && pending ? "…" : m.content}
+            </span>
             {m.actions?.map((a) => (
               // 처리한 뒤 이전 화면 캐시(다른 대화에 갔다가 돌아올 때)도 새 상태로 바꾼다.
               <ConfirmCard
@@ -126,6 +137,26 @@ export function ChatView({
                 onResolved={() => router.refresh()}
               />
             ))}
+            {speechEnabled &&
+              m.role === "assistant" &&
+              m.content.trim() !== "" && (
+                <button
+                  type="button"
+                  className={styles.listen}
+                  // 답이 끝날 때 화면이 밀리지 않게 자리는 미리 잡아 둔다.
+                  data-waiting={pending && i === messages.length - 1}
+                  aria-label="듣기 (AI 음성)"
+                  title="AI 음성으로 읽어 드려요"
+                  disabled={voice.state.phase !== "idle"}
+                  onClick={() => {
+                    voice.cancel(); // 지난 안내 문구를 지운다.
+                    speaker.unlock();
+                    void speaker.speak(m.content, currentConversationId());
+                  }}
+                >
+                  듣기
+                </button>
+              )}
           </li>
         ))}
         <li ref={bottomRef} aria-hidden="true" />
@@ -138,6 +169,7 @@ export function ChatView({
       <VoiceStatus
         state={voice.state}
         block={voiceEnabled ? voice.block : null}
+        speaker={speakerState}
         stoppable={stoppable}
         onCancel={(byKeyboard) => {
           voice.cancel();
@@ -146,6 +178,10 @@ export function ChatView({
         onStop={(byKeyboard) => {
           focusInputRef.current = byKeyboard;
           stop();
+        }}
+        onStopReading={(byKeyboard) => {
+          speaker.stop();
+          if (byKeyboard) inputRef.current?.focus();
         }}
       />
       <Composer
@@ -157,11 +193,20 @@ export function ChatView({
         onSend={(message) => {
           voice.cancel(); // 지난 안내 문구를 지운다.
           clearDraft();
+          speaker.stop();
           void send(message);
         }}
         voiceButton={
           voiceEnabled && (
-            <VoiceButton ref={micRef} voice={voice} pending={pending} />
+            <VoiceButton
+              ref={micRef}
+              voice={voice}
+              pending={pending}
+              onPress={() => speaker.stop()}
+              onGesture={() => {
+                if (speechEnabled) speaker.unlock();
+              }}
+            />
           )
         }
       />

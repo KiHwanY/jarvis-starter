@@ -59,6 +59,7 @@ export default async function ConversationPage({
       key={id}
       conversationId={id}
       voiceEnabled={env.STT_PROVIDER !== "off"}
+      speechEnabled={env.TTS_PROVIDER !== "off"}
       initialMessages={messages.map((m) => {
         const tools = toolsByMessage.get(m.id);
         const actions = actionsByMessage.get(m.id);

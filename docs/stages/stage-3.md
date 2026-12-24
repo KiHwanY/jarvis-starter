@@ -62,8 +62,9 @@ apps/web/src/server/voice-deps.ts          # 신규, server-only: DB·공급자�
 apps/web/src/app/api/stt/route.ts          # 신규 (+ route.test.ts)
 apps/web/src/app/api/tts/route.ts          # 신규 (+ route.test.ts)
 apps/web/src/components/use-chat.ts        # 변경: 음성 전송 연결 (훅 분리는 2b단계 T3 에서 완료)
-apps/web/src/components/use-voice.ts       # 신규: voice-session 과 재생을 화면에 연결, 탭 숨김·Esc 처리
-apps/web/src/components/audio-player.ts    # 신규: Audio 요소 1개 재사용, unlock·play·stop
+apps/web/src/components/use-voice.ts       # 신규: voice-session 을 화면에 연결, 탭 숨김·Esc 처리
+apps/web/src/lib/speaker.ts                # 신규: Audio 요소 1개 재사용, unlock·speak·stop. 화면 밖에 하나만 둔다 (+ test)
+apps/web/src/components/use-speaker.ts     # 신규: speaker 를 화면에 연결
 apps/web/src/components/voice-button.tsx (+ .module.css)  # 신규: push-to-talk 버튼
 apps/web/src/components/voice-status.tsx (+ .module.css)  # 신규: 상태·오류 문구, "취소"·"중지"
 apps/web/src/components/chat-view.tsx      # 변경: 훅 사용, 마이크·중지·듣기 버튼
@@ -214,7 +215,8 @@ inputMode: z.enum(["text", "voice"]).optional()            // 없으면 text. �
 ### 상태 기계 (`voice-machine.ts`, 순수 리듀서)
 
 ```
-idle → requesting(권한) → recording(hold | locked) → transcribing → answering → synthesizing → speaking → idle
+말하기(voice-machine): idle → requesting(권한) → recording(hold | locked) → transcribing → answering → idle
+읽기(speaker):         idle → loading → playing → idle
 어느 상태든 취소 → idle,  실패 → idle + 오류 문구
 ```
 
@@ -225,8 +227,9 @@ idle → requesting(권한) → recording(hold | locked) → transcribing → an
 | recording | 강조, 경과 초 표시 | "듣고 있어요", 10초 남으면 "10초 뒤 자동으로 끝나요" |
 | transcribing | 비활성 + "취소" | "음성을 글로 바꾸고 있어요" |
 | answering | 비활성 + "중지" | 기존 "응답 중…" 표시 사용 |
-| synthesizing, speaking | 누르면 멈추고 새 녹음 시작, "읽기 중지" 별도 | "답을 읽고 있어요" |
+| 읽기 loading, playing | 누르면 멈추고 새 녹음 시작, "읽기 중지" 별도 | "답을 읽고 있어요" |
 
+- **읽기를 나눈 이유**(T4 에서 변경): 새 대화는 첫 답 직후 화면이 `/chat/{id}` 로 새로 만들어진다. 읽기 상태를 화면 안에 두면 그때 끊기므로 모듈에 하나만 두고 대화 id 로 잇는다. 다른 대화로 가거나 대화 화면을 떠나면 멈춘다. `TTS_PROVIDER=off` 이면 읽지 않고 "듣기"도 표시하지 않는다.
 - **누르고 있기와 짧게 누르기(Q4)**: 300ms 이상 누르다 떼면 전송한다. 300ms 미만이면 고정 모드가 되어 다시 누를 때 전송한다.
 - 권한 창이 떠 있는 동안 300ms 넘게 누르다 뗐으면 녹음을 시작하지 않고 "권한을 허용했으면 다시 눌러 주세요"를 보여준다. 늦게 받은 스트림은 바로 끈다.
 - **키보드**: 버튼에 포커스를 두고 Space 또는 Enter 를 누르면 마우스와 같다. 키 반복 입력은 무시한다. Esc 는 녹음·인식·읽기를 취소한다. 입력창과 충돌하는 전역 단축키는 두지 않는다.
@@ -273,7 +276,7 @@ idle → requesting(권한) → recording(hold | locked) → transcribing → an
 - [x] **T1 `@jarvis/speech` + env** (의존 없음) — 타입, `audio-format`, `speech-text`, fake 2개, elevenlabs 어댑터 2개(fetch mock: 인증 헤더, 비-2xx·스키마 불일치 → 코드만, abort 전파, 오류 문자열에 키 없음), `speech-provider.ts`, env 키와 테스트, `.env.example`, `architecture.md` 디렉터리 한 줄. 한도 초과 응답 형식은 문서에서 찾지 못했으므로(C5) 어댑터는 429 만 `rate_limited`, 나머지 비-2xx 는 `upstream` 으로 처리한다.
 - [x] **T2 사용량 + API** (T1 다음) — `voice_usage_daily`·0004, `voice-usage.ts`, `read-limited-body.ts`, `voice.ts`, `/api/stt`, `/api/tts`, `inputMode` 와 `VOICE_PROMPT_SUFFIX`. 테스트: 오류 표의 각 상태 코드, 429 때 공급자 호출 0회, 초가 null 이면 60 합산, `inputMode` 가 없으면 system 이 기존과 같음.
 - [x] **T3 말하기 UI** (T2 다음) — `use-chat.ts` 에 음성 전송 연결(분리는 2b단계에서 완료), `voice-machine`·`recording-format` 테스트, `use-voice.ts` 녹음·업로드·취소, `voice-button.tsx`, 오류 문구, "중지" 버튼. 끝나면 말한 내용이 글로 전송되고 답은 글로 보인다.
-- [ ] **T4 읽어 주기 + E2E** (T3 다음) — `audio-player.ts`, 자동 읽기, "듣기"·"읽기 중지", 자동재생 거절 처리, Playwright 설정과 시나리오 7개, README 로드맵·실행 방법 갱신. C8 의 Safari 미확인 항목은 AC14 에서 실제로 확인한다.
+- [x] **T4 읽어 주기 + E2E** (T3 다음) — `speaker.ts`, 자동 읽기, "듣기"·"읽기 중지", 자동재생 거절 처리, Playwright 설정과 시나리오 12개, README 로드맵·실행 방법 갱신. C8 의 Safari 미확인 항목은 AC14 에서 실제로 확인한다.
 
 ## 완료 기준 (qa가 그대로 실행)
 
@@ -291,12 +294,12 @@ STT 요청 형식: `curl -s -w '\n%{http_code}\n' -X POST localhost:3000/api/stt
 - [x] **AC7 env 검증**: `STT_PROVIDER=elevenlabs ELEVENLABS_API_KEY= bun run build` → exit ≠ 0, 출력에 `ELEVENLABS_API_KEY`. `TTS_PROVIDER=elevenlabs TTS_VOICE_ID= bun run build` → exit ≠ 0, 출력에 `TTS_VOICE_ID`. `STT_PROVIDER= bun run build` → exit ≠ 0, 출력에 `STT_PROVIDER`. `TTS_PROVIDER=fake bun run build` → exit ≠ 0, 출력에 `TTS_PROVIDER`.
 - [x] **AC8 키 비노출**: 가짜 키 `ELEVENLABS_API_KEY=sk-qa-marker-5d1f8b3a7c9e2046` 와 `STT_PROVIDER=elevenlabs TTS_PROVIDER=elevenlabs TTS_VOICE_ID=qa0000`(LLM·검색도 형식만 맞는 실제 공급자 설정)로 `bun run build` exit 0 → `grep -r "sk-qa-marker" apps/web/.next/static` 0줄. 같은 설정의 dev 에서 AC1·AC3 요청 → 502 `upstream`, 응답과 dev 로그에 `sk-qa-marker` 0회.
 - [x] **AC9 음성 비저장**: `memo.webm` 전송 후 dev 로그에 `우유 사기`·`FAKE_STT` 0회. `\d messages`, `\d voice_usage_daily` 에 `bytea` 컬럼 없음. `grep -rnE "writeFile|createWriteStream" apps/web/src packages/speech/src` 0줄.
-- [ ] **AC10 E2E(fake)**: dev 를 끄고 `bun run test:e2e` → exit 0, 아래 7개 통과. (1) 1초 누르고 떼기 → 사용자 말풍선 `지금 몇 시야`, 시간 툴 칩 완료, 답 표시, `/api/tts` 200, "답을 읽고 있어요" 표시 후 사라짐. (2) 버튼에 포커스하고 Space 1초 → (1)과 같은 전송. (3) 짧게 눌러 고정 → 1초 뒤 다시 누르면 전송. (4) 녹음 중 Esc → `/api/stt` 요청 0회, 모든 마이크 트랙 `readyState` 가 `ended`. (5) `getUserMedia` 를 `NotAllowedError` 로 대체 → 권한 문구, 글 전송은 정상. (6) `MediaRecorder` 제거 → 마이크 버튼 비활성과 미지원 문구. (7) 답 재생의 `play()` 를 `NotAllowedError` 로 대체 → "듣기" 안내, 복구 후 누르면 재생되고 `/api/tts` 요청은 총 1회.
+- [x] **AC10 E2E(fake)**: dev 를 끄고 `bun run test:e2e` → exit 0, 아래 12개 통과. (1) 1초 누르고 떼기 → 사용자 말풍선 `지금 몇 시야`, 시간 툴 칩 완료, 답 표시, `/api/tts` 200, "답을 읽고 있어요" 표시 후 사라짐. (2) 버튼에 포커스하고 Space 1초 → (1)과 같은 전송. (3) 짧게 눌러 고정 → 1초 뒤 다시 누르면 전송. (4) 녹음 중 Esc → `/api/stt` 요청 0회, 모든 마이크 트랙 `readyState` 가 `ended`. (5) `getUserMedia` 를 `NotAllowedError` 로 대체 → 권한 문구, 글 전송은 정상. (6) `MediaRecorder` 제거 → 마이크 버튼 비활성과 미지원 문구. (7) 답 재생의 `play()` 를 `NotAllowedError` 로 대체 → "듣기" 안내, 복구 후 누르면 재생되고 `/api/tts` 요청은 총 1회. 그 밖에 (8) 글 턴은 읽지 않고 "듣기"로만 읽음, (9) 쓰던 글 유지, (10) 중지한 턴 뒤 보낸 글이 되살아나지 않음, (11) 녹음 중 화면 이동 때 마이크 꺼짐, (12) 읽는 중 새로 녹음도 확인한다.
 - [ ] **AC11 글 턴 회귀(fake)**: 글로 "안녕" 전송 → `/api/tts` 요청 0회. "듣기" 클릭 → 요청 1회와 재생. 1단계 AC2~AC4, 2단계 AC1~AC3 재실행 통과.
 - [ ] **AC12 실제 STT [STT 키]**: macOS 에서 `say -v Yuna -o $D/s.aiff "내일 오전에 우유 사기 메모해줘"`(Yuna 음성 필요) → `afconvert -f mp4f -d aac $D/s.aiff $D/s.mp4` → `content-type: audio/mp4` 로 3회 전송 → 3회 모두 200, `text` 에 `우유` 와 `메모` 포함. 3회 미만이면 한국어 정확도 문제로 보고 Q1 의 STT 대안으로 바꿀지 사용자에게 묻는다. 이어서 `say -v Yuna -o $D/q.aiff "[[slnc 3000]]"` 로 만든 무음 3초를 3회 전송하고 결과를 기록. 422 가 3회 미만이면 리스크 "무음 오인식"의 대응을 넣고 재검증.
 - [ ] **AC13 실제 TTS [TTS 키]**: `{"text":"오늘 서울은 맑고 기온은 3도예요."}` → `200 audio/mpeg`, 10초 이내, `afinfo $D/a.mp3` 의 estimated duration 이 1초 이상. 사람이 듣고 문장이 끝까지 읽히는지 확인.
 - [ ] **AC14 전체 음성 대화 [STT 키][TTS 키][LLM 키]**: Chrome 과 Safari 에서 각각 실제 마이크로 "지금 몇 시야?" 2회 → 4회 모두 `get_current_time` 칩, 답 음성이 추가 클릭 없이 재생(Safari 가 막으면 "듣기" 안내가 나오면 통과로 하고 기록). 버튼을 뗀 때부터 소리가 날 때까지의 시간을 기록하고 **중앙값 10초 이하**. 두 브라우저의 `recorder.mimeType` 도 기록.
-- [ ] **AC15 공통**: `bun run lint`, `bun run typecheck` exit 0. `bun run test` exit 0, 테스트 199개 이상(2단계 169개 + 30). `\d voice_usage_daily` 에 위 컬럼 존재, `db:migrate` 재실행 exit 0. `git status --porcelain` 에 Playwright 산출물 없음.
+- [x] **AC15 공통**: `bun run lint`, `bun run typecheck` exit 0. `bun run test` exit 0, 테스트 199개 이상(2단계 169개 + 30). `\d voice_usage_daily` 에 위 컬럼 존재, `db:migrate` 재실행 exit 0. `git status --porcelain` 에 Playwright 산출물 없음.
 
 ## 리스크 / 안전 고려사항
 
@@ -328,7 +331,7 @@ STT 요청 형식: `curl -s -w '\n%{http_code}\n' -X POST localhost:3000/api/stt
 - **Q7 음성 일일 한도**: → 추천: **LLM 과 별도로 STT 100회·1,800초, TTS 10,000자**. 음성 한도를 다 써도 글은 쓸 수 있다. 모두 쓰면 하루 약 $0.50(STT $0.10, TTS $0.40)이다. 무료 플랜은 월 STT 4.5시간, TTS 약 20,000자(Turbo 계열)라서 500자 답 40개 정도면 TTS 가 먼저 끝난다. 대안: LLM 요청 수에 합산(테이블이 필요 없지만 실제 비용과 맞지 않음).
 - **Q8 음성 파일 저장**: → 추천: **저장하지 않음**. 민감한 정보이고 지금 쓸 곳이 없다. 대안: 디버깅용으로 짧게 보관(동의·삭제 절차가 필요).
 - **Q9 음성 턴의 답변 형식**: → 추천: **`inputMode: "voice"` 일 때 짧게, 마크다운 없이 답하도록 프롬프트를 추가**. 대안: 프롬프트는 그대로 두고 읽을 때만 변환(긴 답이 중간에 잘리는 일이 잦아짐).
-- **Q10 Playwright 범위**: → 추천: **포함하되 Chromium 만, 음성 시나리오 7개만**. 녹음·권한·키보드는 단위 테스트로 확인하기 어렵다. 실행 인자는 `--use-fake-device-for-media-stream`, `--use-fake-ui-for-media-stream` [C9]. 전용 포트 3100 에서 공급자를 모두 fake 로 고정한 dev 를 새로 띄우고 기존 서버는 재사용하지 않는다(실제 키 호출 방지). 한도 env 는 크게 준다. DB 는 개발 DB 를 쓰므로 실행마다 대화가 남는다. Safari 는 AC14 에서 손으로 확인한다. 파일 이름은 Vitest 가 집어 가지 않도록 `*.e2e.ts` 로 한다. 대안: E2E 전용 DB 추가(깨끗하지만 준비 절차 증가), 이번에는 수동 확인만.
+- **Q10 Playwright 범위**: → 추천: **포함하되 Chromium 만, 음성 시나리오만(처음 7개, T4 에서 12개)**. 녹음·권한·키보드는 단위 테스트로 확인하기 어렵다. 실행 인자는 `--use-fake-device-for-media-stream`, `--use-fake-ui-for-media-stream` [C9]. 전용 포트 3211(2026-12-24 변경: 3100 은 운영 컨테이너가 씀) 에서 공급자를 모두 fake 로 고정한 dev 를 새로 띄우고 기존 서버는 재사용하지 않는다(실제 키 호출 방지). 한도 env 는 크게 준다. DB 는 개발 DB 를 쓰므로 실행마다 대화가 남고, 음성·LLM 사용량도 개발용 사용량에 쌓인다(음성 인식 약 9건). Safari 는 AC14 에서 손으로 확인한다. 파일 이름은 Vitest 가 집어 가지 않도록 `*.e2e.ts` 로 한다. 대안: E2E 전용 DB 추가(깨끗하지만 준비 절차 증가), 이번에는 수동 확인만.
 - **Q11 TanStack Query**: 1단계 Q8 에서 3단계에 재검토하기로 했다. → 추천: **이번에도 도입하지 않음**. 음성 흐름은 순서가 있는 1회성 요청이라 캐시할 서버 상태가 없다. 대안: 지금 도입해 두 요청을 mutation 으로 관리.
 
 ## 외부 사실 확인 (2026-12-22, 공식 문서 기준)
