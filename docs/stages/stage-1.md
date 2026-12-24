@@ -74,7 +74,7 @@ export function streamWithTimeout(p: LlmProvider, msgs: readonly ChatMessage[],
   opts: Omit<StreamChatOptions, "signal"> & { signal: AbortSignal; firstTokenMs?: number; totalMs?: number }): AsyncIterable<LlmEvent>;
 
 // packages/llm/src/context.ts
-/** 최근 maxMessages(기본 20)개, 총 maxChars(기본 24_000) 이내로 뒤에서부터 자름. 연속 같은 role 은 "\n\n" 으로 병합. 첫 메시지는 user 가 되도록 앞쪽 assistant 제거. */
+/** 최근 maxMessages(기본 20)개, 총 maxChars(기본 24_000) 이내로 뒤에서부터 자름. 연속 assistant 는 "\n\n" 으로 병합, 연속 user 는 사이에 중단 표시를 넣음(2026-12-24 변경, stage-3.md 리스크). 첫 메시지는 user 가 되도록 앞쪽 assistant 제거. */
 export function buildContext(history: readonly ChatMessage[], limits?: { maxMessages?: number; maxChars?: number }): ChatMessage[];
 
 // packages/llm/src/provider.ts
@@ -176,7 +176,7 @@ ChatView(fetch POST /api/chat, body {conversationId?, message})
 - **빌드에 LLM 키 필요(사용자 결정 연장)**: env 즉시 검증 유지로 `next build` 는 `/api/chat` 모듈 평가 시 env 를 읽는다. production 에서 fake 를 막으므로 **빌드·배포 환경에 `LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY` 가 반드시 있어야 한다.** CI 를 붙일 때 실제 키 대신 형식만 맞는 더미 키로 빌드 가능(빌드는 LLM 을 호출하지 않음). 이 동작은 AC9 로 고정.
 - **키 노출**: 키는 `@jarvis/shared/env` → `provider.ts`(server-only) 에서만 읽는다. `@jarvis/llm` 루트 export 에 provider 를 넣지 않는다. SDK 에러 객체는 요청 헤더를 담을 수 있으므로 로그에 객체 통째로 출력 금지, `code`·상태코드만. AC8 로 검증.
 - **비용 폭주**: 요청 수 예약을 LLM 호출 전 원자적 UPDATE 로 처리해 동시 요청에도 한도 초과 불가. 토큰 한도는 완료 후 합산이라 마지막 1건은 초과 가능(최대 `maxOutputTokens`, 기본 1024 만큼) — 허용. 에러·abort 요청도 요청 수는 차감(재시도 폭주 방지). 입력 4000자 제한, 컨텍스트 24,000자 제한.
-- **타임아웃·연결 끊김**: 클라이언트 abort(`req.signal`)를 업스트림 AbortController 로 전파해 끊긴 뒤 토큰 과금을 막는다. 부분 응답은 저장하지 않으므로 DB 에 연속 user 메시지가 남을 수 있고, `buildContext` 가 병합해 공급자 API 오류를 막는다.
+- **타임아웃·연결 끊김**: 클라이언트 abort(`req.signal`)를 업스트림 AbortController 로 전파해 끊긴 뒤 토큰 과금을 막는다. 부분 응답은 저장하지 않으므로 DB 에 연속 user 메시지가 남을 수 있고, `buildContext` 가 사이에 중단 표시를 넣어 공급자 API 오류와 중지한 요청의 실행을 막는다.
 - **프롬프트 인젝션·XSS**: 1단계 LLM 출력은 텍스트로만 표시·저장되며 어떤 동작도 트리거하지 않는다. 2단계 툴 도입 시 이 경계를 다시 설계해야 한다.
 - **TTFT 측정 변동**: 공급자 지연에 크게 좌우된다. 중앙값 + 워밍업 1회 제외로 완화하고, 초과 시 모델(Q1)·리전 문제인지 서버 처리(DB 3~4회 왕복) 문제인지 스크립트가 서버 처리 구간 로그(`[chat] pre-llm Nms`)로 구분할 수 있게 한다.
 - **fake provider 오남용**: production 에서 env 검증으로 차단. fake 응답에는 항상 `가짜 응답` 접두어를 붙여 실제 응답과 혼동하지 않게 한다.
@@ -221,7 +221,7 @@ ChatView(fetch POST /api/chat, body {conversationId?, message})
 - 순서 변경: 데이터 흐름의 2(대화 생성)와 3(한도 예약)을 바꿔 **대화 확인(404) → 한도 예약(429) → 새 대화 생성** 순으로 했다. 429 일 때 빈 대화가 남지 않게 하기 위함.
 - 파일 분리: `lib/chat-types.ts`(Zod 요청 스키마·이벤트 타입·고정 한국어 문구, 순수), `server/chat.ts`(runChat, server-only), `server/chat-deps.ts`(실제 DB·LLM 연결), `server/ndjson-response.ts`(ReadableStream, 클라이언트가 끊으면 생성기 return → 업스트림 abort).
 - 스트림 시작 전 예외(DB 장애 등)는 500 `{"error":"internal"}`, 로그에는 에러 이름만. assistant 저장·토큰 합산 실패는 스트림에 `error(upstream)`.
-- 한도 예약 뒤 DB 단계(대화 생성·user 저장)나 `getProvider()` 가 실패하면 500 이고, 빈 대화나 답 없는 user 메시지가 남을 수 있다. 요청 수는 차감된 채 유지(리스크 "에러 요청도 차감"과 같음). 연속 user 메시지는 `buildContext` 가 병합한다. 1단계 범위에서 허용.
+- 한도 예약 뒤 DB 단계(대화 생성·user 저장)나 `getProvider()` 가 실패하면 500 이고, 빈 대화나 답 없는 user 메시지가 남을 수 있다. 요청 수는 차감된 채 유지(리스크 "에러 요청도 차감"과 같음). 연속 user 메시지는 `buildContext` 가 중단 표시로 나눈다. 1단계 범위에서 허용.
 - 이벤트 타입·요청 스키마·고정 문구는 클라이언트도 쓰므로 `src/lib/chat-types.ts`(순수)에 둔다. NDJSON 스트림 내부 예외는 고정 메시지로만 끝낸다.
 - `addTokens` 에는 예약 시각을 넘긴다. 로그: `[chat] pre-llm Nms`, `[chat] llm error code=...`, `[chat] daily limit exceeded reason=...`.
 - `apps/web` vitest 도 `server-only` 를 빈 모듈로 alias. route 테스트는 `chat-deps` 만 mock 하고 실제 runChat·NDJSON 경로를 탄다.

@@ -174,6 +174,28 @@ describe("runChat", () => {
     expect(deps.createConversation).not.toHaveBeenCalled();
   });
 
+  it("does not run a stopped request together with the next message", async () => {
+    const insertMemo = vi.fn(async () => ({
+      id: MEMO_ID,
+      createdAt: new Date(0),
+    }));
+    const tools = createRegistry([createSaveMemoTool({ insertMemo })]);
+    const { deps, stored } = makeDeps({ getTools: () => tools });
+    stored.push({ role: "user", content: "우유 사기 메모해줘" }); // 중지해 답이 없다
+
+    const evs = await events(
+      await runChat(
+        { conversationId: CONV_ID, message: "안녕" },
+        signal(),
+        deps,
+      ),
+    );
+
+    expect(insertMemo).not.toHaveBeenCalled();
+    expect(evs.filter((e) => e.type === "tool")).toEqual([]);
+    expect(stored.at(-1)?.content).toBe("가짜 응답(맥락 3개): 안녕");
+  });
+
   it("emits a timeout error event and does not save the assistant reply", async () => {
     const hanging: LlmProvider = {
       name: "hang",

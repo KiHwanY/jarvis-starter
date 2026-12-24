@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { INTERRUPTED_REPLY } from "../context";
 import {
   buildSystemPrompt,
   SYSTEM_PROMPT,
@@ -36,6 +37,10 @@ describe("buildSystemPrompt", () => {
     expect(buildSystemPrompt({ now: NOW, actions: [] })).toBe(
       buildSystemPrompt({ now: NOW }),
     );
+  });
+
+  it("explains the marker for interrupted requests", () => {
+    expect(SYSTEM_PROMPT).toContain(`"${INTERRUPTED_REPLY}"`);
   });
 
   it("treats text like no inputMode and appends the voice rules for voice", () => {

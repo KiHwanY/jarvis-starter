@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildContext } from "./context";
+import { buildContext, INTERRUPTED_REPLY } from "./context";
 import type { ChatMessage } from "./types";
 
 const u = (content: string): ChatMessage => ({ role: "user", content });
@@ -30,10 +30,29 @@ describe("buildContext", () => {
     ]);
   });
 
-  it("merges consecutive same-role messages with a blank line", () => {
-    const history = [u("first"), u("second"), a("reply"), a("more")];
+  it("separates unanswered user messages instead of merging them", () => {
+    const history = [u("stopped"), u("failed"), u("now")];
     expect(buildContext(history)).toEqual([
-      u("first\n\nsecond"),
+      u("stopped"),
+      a(INTERRUPTED_REPLY),
+      u("failed"),
+      a(INTERRUPTED_REPLY),
+      u("now"),
+    ]);
+  });
+
+  it("separates unanswered messages that remain after trimming", () => {
+    const history = [u("1"), a("2"), u("3"), u("4")];
+    expect(buildContext(history, { maxMessages: 2 })).toEqual([
+      u("3"),
+      a(INTERRUPTED_REPLY),
+      u("4"),
+    ]);
+  });
+
+  it("merges consecutive assistant messages with a blank line", () => {
+    expect(buildContext([u("q"), a("reply"), a("more")])).toEqual([
+      u("q"),
       a("reply\n\nmore"),
     ]);
   });
