@@ -980,3 +980,78 @@
 - 미완료: AC9 의 Docker Desktop 재시작은 다른 프로젝트 컨테이너도 함께 재시작되어 사용자 확인 뒤에 한다. 실제 키로 켜기와 T4 남음.
 
 ---
+## 2026-12-23 00:49 ~ 00:50 (약 1분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 5 files changed, +146 / -5 |
+| 커밋 | `-` |
+
+### 요청
+- 배포 T4(Tailscale 연결, 아이폰·PC 확인, 운영 문서) 시작.
+
+### 처리 결과
+- 접속, 안 열릴 때, 업데이트, 되돌리기, 복원, 분실, 끄기 절차를 `docs/operations.md` 에 정리하고 README 에 연결했다.
+- 매일 13시 백업을 등록·해제하는 `scripts/prod.sh schedule on|off` 를 추가하고 가짜 launchctl 로 테스트했다(1개 추가). 실제 등록은 하지 않았다.
+- `scripts/prod.sh init` 으로 저장소 밖 운영 폴더, 값이 빈 `prod.env`, 운영 DB 볼륨을 만들었다.
+- 미완료: 사용자의 Tailscale 설치와 API 키 입력을 기다린다. 그 뒤 실제 배포, 전용망 연결(AC13), 아이폰·PC 확인(AC14·15), Docker Desktop 재시작(AC9)을 한다. reviewer 검수 전.
+
+---
+## 2026-12-24 11:36 ~ 11:38 (약 2분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 2 files changed, +3 / -3 |
+| 커밋 | `-` |
+
+### 요청
+- 운영용 설정 입력을 마쳤으니 자비스를 켜고 Tailscale 에 연결.
+
+### 처리 결과
+- `scripts/prod.sh deploy HEAD` 로 `f41e5b0` 을 실제 키로 배포했다. 다른 프로젝트의 컨테이너는 그대로다.
+- `tailscale serve --bg 3100` 으로 전용망에만 연결했다(Funnel 꺼짐). 전용망 주소의 `/chat` 200, 맥의 3100 포트 직접 접속 403, 다른 출처의 POST 403. 실제 AI 의 답이 나뉘어 도착했다. AC13 통과로 `docs/stages/stage-deploy.md` 와 README 를 고쳤다.
+- 미완료: 아이폰·PC 확인(AC14·15), 잠자기 설정, 매일 백업 등록, Docker Desktop 재시작(AC9), T4 reviewer 검수와 커밋.
+
+---
+## 2026-12-24 11:39 ~ 11:39 (약 0분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 0 files changed, +0 / -0 |
+| 커밋 | `-` |
+
+### 요청
+- 운영 DB 의 매일 백업을 맥에 등록.
+
+### 처리 결과
+- `scripts/prod.sh schedule on` 으로 매일 13:00 백업을 예약 작업(LaunchAgent `com.jarvis-prod.backup`)으로 등록했다. 저장소 파일 변경은 없다.
+- 예약 작업을 한 번 직접 실행해 종료 코드 0 과 새 백업 파일(권한 600)을 확인했다. 해제는 `scripts/prod.sh schedule off`.
+- 미완료: 아이폰·PC 확인(AC14·15), 잠자기 설정, Docker Desktop 재시작(AC9), T4 reviewer 검수와 커밋.
+
+---
+## 2026-12-24 11:42 ~ 11:44 (약 2분)
+
+| 항목 | 내용 |
+| --- | --- |
+| 브랜치 | `main` |
+| 작업 디렉터리 | `/Users/kihwan/etc/jarvis-starter` |
+| 변경 규모 | 6 files changed, +211 / -12 |
+| 커밋 | `518102b` |
+
+### 요청
+- 배포 T4 에서 지금까지 바뀐 내용을 검수하고, 통과하면 커밋하고 푸시.
+
+### 처리 결과
+- 매일 백업을 등록·해제하는 `scripts/prod.sh schedule` 과 운영 절차 문서 `docs/operations.md` 를 커밋했다.
+- reviewer 차단 2건을 고치고 재검수 통과: 문서의 `tailscale` 명령이 이 맥에 없어 앱 안의 전체 경로로 바꿨고, `prod.env` 를 잘못 고치면 앱이 꺼진다는 설명과 안전한 절차를 추가했다.
+- 배포 전에 `APP_ORIGIN` 형식을 검사하고, 백업 예약은 실제로 해제됐는지 확인한 뒤 알리게 했다. 실제 예약도 새 방식으로 다시 등록해 확인했다.
+- AC16 통과(완료 기준 13/16). 테스트 621개 통과.
+- 미완료: 아이폰·PC 확인(AC14·15), Docker Desktop 재시작(AC9), 잠자기 설정(사용자).
+
+---
