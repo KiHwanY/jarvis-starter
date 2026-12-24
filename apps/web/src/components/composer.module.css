@@ -195,7 +195,12 @@
   font-size: 0.75rem;
   color: var(--muted);
 }
+.privacy {
+  display: block;
+  margin-top: 3px;
+}
 .count {
+  flex-shrink: 0;
   font-family: var(--font-hud);
   font-variant-numeric: tabular-nums;
 }

@@ -52,6 +52,8 @@ apps/web/next.config.ts                    # 변경: transpilePackages 에 @jarv
 apps/web/src/lib/chat-types.ts             # 변경: chatRequestSchema.inputMode
 apps/web/src/lib/voice-types.ts            # 신규(순수): 상한 상수, 요청·응답 스키마, 고정 한국어 문구
 apps/web/src/lib/voice-machine.ts          # 신규(순수): 상태 전이 리듀서 (+ test)
+apps/web/src/lib/voice-session.ts          # 신규: 녹음·업로드·취소를 상태 기계에 연결. 브라우저 기능은 주입받음 (+ test)
+apps/web/src/lib/draft-handoff.ts          # 신규: 새 대화의 첫 음성 턴 뒤에도 입력창에 쓰던 글을 유지 (+ test)
 apps/web/src/lib/recording-format.ts       # 신규(순수): pickRecordingMimeType(isTypeSupported) (+ test)
 apps/web/src/server/chat.ts                # 변경: inputMode 에 따라 system 프롬프트 선택
 apps/web/src/server/read-limited-body.ts   # 신규: 상한까지만 본문 읽기 (+ test)
@@ -60,9 +62,10 @@ apps/web/src/server/voice-deps.ts          # 신규, server-only: DB·공급자�
 apps/web/src/app/api/stt/route.ts          # 신규 (+ route.test.ts)
 apps/web/src/app/api/tts/route.ts          # 신규 (+ route.test.ts)
 apps/web/src/components/use-chat.ts        # 변경: 음성 전송 연결 (훅 분리는 2b단계 T3 에서 완료)
-apps/web/src/components/use-voice.ts       # 신규: 마이크·업로드·재생을 상태 기계에 연결
+apps/web/src/components/use-voice.ts       # 신규: voice-session 과 재생을 화면에 연결, 탭 숨김·Esc 처리
 apps/web/src/components/audio-player.ts    # 신규: Audio 요소 1개 재사용, unlock·play·stop
-apps/web/src/components/voice-button.tsx (+ .module.css)  # 신규: push-to-talk 버튼과 상태 문구
+apps/web/src/components/voice-button.tsx (+ .module.css)  # 신규: push-to-talk 버튼
+apps/web/src/components/voice-status.tsx (+ .module.css)  # 신규: 상태·오류 문구, "취소"·"중지"
 apps/web/src/components/chat-view.tsx      # 변경: 훅 사용, 마이크·중지·듣기 버튼
 apps/web/playwright.config.ts, apps/web/e2e/voice.e2e.ts  # 신규 (Q10)
 package.json, apps/web/package.json, .gitignore, .env.example  # 변경: test:e2e, @playwright/test, 산출물 제외, 키 이름
@@ -230,6 +233,10 @@ idle → requesting(권한) → recording(hold | locked) → transcribing → an
 - 스크린리더가 누름 이벤트 없이 클릭만 보내면 고정 모드로 처리한다. 버튼에는 `aria-label` 과 `aria-pressed` 를 두고, 색만으로 상태를 구분하지 않는다. 경과 초는 낭독하지 않는다.
 - 터치는 `touch-action: none` 과 `setPointerCapture` 로 스크롤·길게 누르기 메뉴와 충돌하지 않게 한다.
 - `pointercancel`, 탭 숨김, 버튼 포커스 잃음(누르고 있는 중), 화면 이동 → 녹음을 버리고 마이크를 끈다. 의도하지 않은 음성이 전송되지 않게 한다.
+- 녹음·인식 중에는 입력창에 글을 쓸 수 있지만 보내지는 못한다. 답 두 개가 겹치지 않게 하려는 것이고, "취소"하면 바로 보낼 수 있다.
+- 녹음 중에 브라우저에서 마이크를 끄거나 장치가 뽑히면 그때까지의 녹음을 버리고 "마이크가 꺼져서 보내지 않았어요."를 보여준다. 끄려던 말이 전송되지 않게 한다.
+- 새 대화의 "중지"는 대화 id 를 받은 뒤에 나온다. 그 전에 끊으면 다음 글이 다른 대화로 저장된다.
+- `STT_PROVIDER=off` 이면 말하기 버튼과 녹음 안내 문구를 표시하지 않는다(T3 에서 추가. 눌러도 503 이므로).
 - 텍스트 턴 응답 중에는 마이크 버튼을 비활성화한다. "중지"는 텍스트·음성 턴 모두에서 `/api/chat` 요청을 끊는다. 부분 답은 화면에만 남고 저장되지 않는다(1단계 Q9). 이미 저장된 메모는 되돌리지 않는다.
 
 ### 자동재생
@@ -242,7 +249,7 @@ idle → requesting(권한) → recording(hold | locked) → transcribing → an
 | --- | --- |
 | `mediaDevices` 또는 `MediaRecorder` 없음, 지원 녹음 형식 없음 | 마이크 버튼 비활성 + "이 브라우저에서는 음성 입력을 쓸 수 없어요. 글로 입력해 주세요." |
 | HTTPS·localhost 가 아님(`isSecureContext` false) | 비활성 + "보안 연결(HTTPS)에서만 마이크를 쓸 수 있어요." |
-| `NotAllowedError` | "마이크 권한이 꺼져 있어요. 브라우저 주소창의 사이트 설정에서 허용해 주세요." |
+| `NotAllowedError` | "마이크 권한이 꺼져 있어요. 브라우저나 휴대폰 설정에서 이 사이트의 마이크를 허용해 주세요." |
 | `NotFoundError` / `NotReadableError` | "마이크를 찾지 못했어요." / "다른 앱이 마이크를 쓰고 있는지 확인해 주세요." |
 | 0.5초 미만 | "너무 짧아요. 조금 더 길게 말해 주세요." |
 | `no_speech` | "말소리를 알아듣지 못했어요. 다시 말해 주세요." |
@@ -265,7 +272,7 @@ idle → requesting(권한) → recording(hold | locked) → transcribing → an
 
 - [x] **T1 `@jarvis/speech` + env** (의존 없음) — 타입, `audio-format`, `speech-text`, fake 2개, elevenlabs 어댑터 2개(fetch mock: 인증 헤더, 비-2xx·스키마 불일치 → 코드만, abort 전파, 오류 문자열에 키 없음), `speech-provider.ts`, env 키와 테스트, `.env.example`, `architecture.md` 디렉터리 한 줄. 한도 초과 응답 형식은 문서에서 찾지 못했으므로(C5) 어댑터는 429 만 `rate_limited`, 나머지 비-2xx 는 `upstream` 으로 처리한다.
 - [x] **T2 사용량 + API** (T1 다음) — `voice_usage_daily`·0004, `voice-usage.ts`, `read-limited-body.ts`, `voice.ts`, `/api/stt`, `/api/tts`, `inputMode` 와 `VOICE_PROMPT_SUFFIX`. 테스트: 오류 표의 각 상태 코드, 429 때 공급자 호출 0회, 초가 null 이면 60 합산, `inputMode` 가 없으면 system 이 기존과 같음.
-- [ ] **T3 말하기 UI** (T2 다음) — `use-chat.ts` 에 음성 전송 연결(분리는 2b단계에서 완료), `voice-machine`·`recording-format` 테스트, `use-voice.ts` 녹음·업로드·취소, `voice-button.tsx`, 오류 문구, "중지" 버튼. 끝나면 말한 내용이 글로 전송되고 답은 글로 보인다.
+- [x] **T3 말하기 UI** (T2 다음) — `use-chat.ts` 에 음성 전송 연결(분리는 2b단계에서 완료), `voice-machine`·`recording-format` 테스트, `use-voice.ts` 녹음·업로드·취소, `voice-button.tsx`, 오류 문구, "중지" 버튼. 끝나면 말한 내용이 글로 전송되고 답은 글로 보인다.
 - [ ] **T4 읽어 주기 + E2E** (T3 다음) — `audio-player.ts`, 자동 읽기, "듣기"·"읽기 중지", 자동재생 거절 처리, Playwright 설정과 시나리오 7개, README 로드맵·실행 방법 갱신. C8 의 Safari 미확인 항목은 AC14 에서 실제로 확인한다.
 
 ## 완료 기준 (qa가 그대로 실행)
@@ -298,6 +305,7 @@ STT 요청 형식: `curl -s -w '\n%{http_code}\n' -X POST localhost:3000/api/stt
 - **무음 오인식**: 일부 STT 모델은 무음에서 없는 문장을 만든다. 그대로 전송되면 LLM 비용이 들고 엉뚱한 답이 나온다. 0.5초 미만 차단으로 줄이고 AC12 로 측정한다. 부족하면 클라이언트에서 최대 음량이 기준 미만인 녹음을 버린다(말 끝 감지인 VAD 와는 다르다).
 - **오인식 전송**: 바로 전송하므로 잘못 들은 내용으로 메모가 저장될 수 있다. 말풍선과 툴 칩에 내용이 보이고, 음성용 프롬프트가 애매하면 되묻게 한다. 일정도 마찬가지다. 메모·일정 삭제는 잘못 들어도 확인 카드가 뜨는 데서 끝난다.
 - **녹음이 켜진 채 남음**: 모든 종료 경로(전송·취소·오류·탭 숨김·화면 이동)에서 트랙을 끈다. AC10(4)로 검증한다.
+- **중지한 요청이 다음 턴에 섞임**: 중지해도 사용자 메시지는 저장돼 있고, 답이 없는 메시지는 다음 메시지와 합쳐져 LLM 에 전달된다(1단계부터 있던 동작). 잘못 인식된 요청을 중지하고 다른 말을 하면 중지한 요청이 실행될 수 있다. 중지한 턴을 맥락에서 구분하는 방법은 별도로 정한다.
 - **스피커 소리 재녹음**: 녹음을 시작할 때 재생을 먼저 멈춘다. 버튼으로만 일어나며 말로 끼어드는 기능(4단계)이 아니다.
 - **키 노출**: `ELEVENLABS_API_KEY` 는 `speech-provider.ts` 에서만 읽는다. fetch 오류 객체와 공급자 응답 본문은 로그·응답에 넣지 않는다(AC8).
 - **빌드 환경**: production 은 fake 를 거부하므로 앞으로 빌드에는 LLM·검색 키와 함께 `ELEVENLABS_API_KEY`·`TTS_VOICE_ID`(형식만 맞으면 됨)가 필요하다(음성을 `off` 로 두면 필요 없음). 1·2단계의 build AC 를 다시 돌릴 때도 `STT_PROVIDER`, `TTS_PROVIDER` 를 함께 준다. 기존 `.env.local` 에는 새 필수 줄 2개를 추가해야 dev 가 뜬다.

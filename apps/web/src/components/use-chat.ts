@@ -58,6 +58,7 @@ export function useChat({
   const router = useRouter();
   const [messages, setMessages] = useState<ChatViewMessage[]>(initialMessages);
   const [pending, setPending] = useState(false);
+  const [stoppable, setStoppable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, startRefresh] = useTransition();
   const conversationIdRef = useRef<string | undefined>(initialId);
@@ -73,7 +74,16 @@ export function useChat({
       window.history.replaceState(withoutMark(Object(state)), "");
   }, [initialId]);
 
-  async function send(message: string) {
+  /** 진행 중인 답을 멈춘다. 그때까지 받은 글은 화면에만 남는다. */
+  function stop() {
+    abortRef.current?.abort();
+  }
+
+  /** 답이 끝나면 저장된 답 전체를 돌려준다. 실패하거나 중지했으면 null. 거절(reject)하지 않는다. */
+  async function send(
+    message: string,
+    inputMode: "text" | "voice" = "text",
+  ): Promise<string | null> {
     const assistantId = nextId();
     setMessages((prev) => [
       ...prev,
@@ -82,6 +92,10 @@ export function useChat({
     ]);
     setError(null);
     setPending(true);
+    // 새 대화는 id 를 받은 뒤에 멈출 수 있다. 그 전에 끊으면 다음 글이 다른 대화로 저장된다.
+    setStoppable(conversationIdRef.current !== undefined);
+    let answer = "";
+    let saved = false;
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -92,13 +106,14 @@ export function useChat({
         body: JSON.stringify({
           conversationId: conversationIdRef.current,
           message,
+          inputMode,
         }),
         signal: controller.signal,
       });
       if (!res.ok || res.body === null) {
         setError(await errorMessageOf(res));
         setMessages((prev) => prev.filter((m) => m.id !== assistantId));
-        return;
+        return null;
       }
 
       const parser = createNdjsonParser();
@@ -110,6 +125,7 @@ export function useChat({
         const events = done ? parser.flush() : parser.push(value);
         for (const ev of events) {
           if (ev.type === "meta") {
+            setStoppable(true);
             if (conversationIdRef.current === undefined) {
               conversationIdRef.current = ev.conversationId;
               // 새 대화: 페이지를 다시 그리지 않고 주소만 /chat/{id} 로 바꾼다.
@@ -120,6 +136,7 @@ export function useChat({
               );
             }
           } else if (ev.type === "delta") {
+            answer += ev.text;
             setMessages((prev) => appendText(prev, assistantId, ev.text));
           } else if (ev.type === "tool") {
             const tool = {
@@ -133,6 +150,7 @@ export function useChat({
             setMessages((prev) => addAction(prev, assistantId, ev.action));
           } else if (ev.type === "done") {
             terminal = "done";
+            saved = true;
           } else {
             // 부분 응답은 화면에 남기고 오류 문구를 보여준다(Q9).
             terminal = "error";
@@ -152,8 +170,10 @@ export function useChat({
       setMessages((prev) => settleFailedTurn(prev, assistantId));
     } finally {
       setPending(false);
+      setStoppable(false);
       abortRef.current = null;
     }
+    return saved ? answer : null;
   }
 
   return {
@@ -163,7 +183,12 @@ export function useChat({
       refreshing,
       startedNew: initialId === undefined,
     }),
+    /** 지금 답을 받는 중이라 멈출 수 있는지. */
+    stoppable,
     error,
     send,
+    stop,
+    /** 새 대화는 첫 응답이 시작된 뒤에 정해진다. */
+    currentConversationId: () => conversationIdRef.current,
   };
 }

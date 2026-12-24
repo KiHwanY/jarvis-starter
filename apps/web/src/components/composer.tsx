@@ -1,25 +1,41 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import type { FormEvent, ReactNode, RefObject } from "react";
 import styles from "./composer.module.css";
+import { VOICE_PRIVACY_ID } from "./voice-button";
 
 const MAX_LENGTH = 4000;
 
 interface ComposerProps {
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  /** 입력창에 쓰고 있는 글. */
+  draft: string;
+  onDraft: (text: string) => void;
   pending: boolean;
+  /** 음성을 처리하는 중. 글은 쓸 수 있지만 보내지는 못한다(답 두 개가 겹치지 않게). */
+  busy: boolean;
   onSend: (message: string) => void;
+  /** 말하기 버튼. 음성을 껐으면 false. */
+  voiceButton: ReactNode;
 }
 
 /** 메시지 입력창과 보내기 버튼. */
-export function Composer({ pending, onSend }: ComposerProps) {
-  const [input, setInput] = useState("");
-  const empty = input.trim() === "";
+export function Composer({
+  inputRef,
+  draft,
+  onDraft,
+  pending,
+  busy,
+  onSend,
+  voiceButton,
+}: ComposerProps) {
+  const empty = draft.trim() === "";
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (empty || pending) return;
-    setInput("");
-    onSend(input.trim());
+    if (empty || pending || busy) return;
+    onDraft("");
+    onSend(draft.trim());
   }
 
   return (
@@ -27,9 +43,10 @@ export function Composer({ pending, onSend }: ComposerProps) {
       <form className={styles.form} onSubmit={submit}>
         <span className={styles.prompt} aria-hidden="true" />
         <textarea
+          ref={inputRef}
           className={styles.input}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
+          value={draft}
+          onChange={(e) => onDraft(e.target.value)}
           onKeyDown={(e) => {
             if (
               e.key === "Enter" &&
@@ -48,10 +65,11 @@ export function Composer({ pending, onSend }: ComposerProps) {
           aria-label="메시지"
           aria-describedby="composer-hint"
         />
+        {voiceButton}
         <button
           type="submit"
           className={styles.send}
-          disabled={pending || empty}
+          disabled={pending || busy || empty}
         >
           <svg
             className={styles.icon}
@@ -74,9 +92,16 @@ export function Composer({ pending, onSend }: ComposerProps) {
         </button>
       </form>
       <div className={styles.footer}>
-        <span id="composer-hint">Enter 보내기 · Shift+Enter 줄바꿈</span>
+        <span>
+          <span id="composer-hint">Enter 보내기 · Shift+Enter 줄바꿈</span>
+          {voiceButton !== false && (
+            <span id={VOICE_PRIVACY_ID} className={styles.privacy}>
+              녹음은 음성 인식 서비스로 전송되고 Jarvis 에는 저장되지 않아요.
+            </span>
+          )}
+        </span>
         <span className={styles.count} aria-hidden="true">
-          {input.length} / {MAX_LENGTH}
+          {draft.length} / {MAX_LENGTH}
         </span>
       </div>
     </div>

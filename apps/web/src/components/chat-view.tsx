@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChatViewMessage } from "../lib/chat-messages";
+import { clearDraft, draftFor, handOffDraft } from "../lib/draft-handoff";
 import { ArcReactor } from "./arc-reactor";
 import styles from "./chat-view.module.css";
 import { Composer } from "./composer";
@@ -13,6 +14,9 @@ import { HudHalo } from "./hud-halo";
 import { ToolChip } from "./tool-chip";
 import { isLocalId, useChat } from "./use-chat";
 import { useStickToBottom } from "./use-stick-to-bottom";
+import { useVoice } from "./use-voice";
+import { VoiceButton } from "./voice-button";
+import { VoiceStatus } from "./voice-status";
 
 /** 답을 만드는 동안 움직이는 막대(장식). */
 const WAVE_BARS = Array.from({ length: 14 }, (_, i) => i);
@@ -20,14 +24,43 @@ const WAVE_BARS = Array.from({ length: 14 }, (_, i) => i);
 interface ChatViewProps {
   conversationId?: string;
   initialMessages: ChatViewMessage[];
+  /** 서버 설정에서 음성 인식을 껐으면 false. 말하기 버튼을 두지 않는다. */
+  voiceEnabled: boolean;
 }
 
-export function ChatView({ conversationId, initialMessages }: ChatViewProps) {
+export function ChatView({
+  conversationId,
+  initialMessages,
+  voiceEnabled,
+}: ChatViewProps) {
   const router = useRouter();
-  const { messages, pending, error, send } = useChat({
-    conversationId,
-    initialMessages,
+  const {
+    messages,
+    pending,
+    stoppable,
+    error,
+    send,
+    stop,
+    currentConversationId,
+  } = useChat({ conversationId, initialMessages });
+  const [draft, setDraft] = useState(() => draftFor(conversationId));
+  useEffect(clearDraft, []);
+  const voice = useVoice(async (text) => {
+    const unsent = draft; // 답을 받는 동안에는 입력창이 잠겨 바뀌지 않는다.
+    const answer = await send(text, "voice");
+    // 실패한 턴에서는 화면이 그대로라 넘길 것이 없다.
+    if (answer !== null && conversationId === undefined)
+      handOffDraft(currentConversationId(), unsent);
   });
+  const micRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const focusInputRef = useRef(false);
+  useEffect(() => {
+    // 키보드로 "중지"를 누르면 그 버튼이 사라지므로, 입력창이 풀릴 때 초점을 옮긴다.
+    if (pending || !focusInputRef.current) return;
+    focusInputRef.current = false;
+    inputRef.current?.focus();
+  }, [pending]);
   const bottomRef = useRef<HTMLLIElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   useStickToBottom(listRef);
@@ -102,7 +135,36 @@ export function ChatView({ conversationId, initialMessages }: ChatViewProps) {
           {error}
         </p>
       )}
-      <Composer pending={pending} onSend={(message) => void send(message)} />
+      <VoiceStatus
+        state={voice.state}
+        block={voiceEnabled ? voice.block : null}
+        stoppable={stoppable}
+        onCancel={(byKeyboard) => {
+          voice.cancel();
+          if (byKeyboard) micRef.current?.focus();
+        }}
+        onStop={(byKeyboard) => {
+          focusInputRef.current = byKeyboard;
+          stop();
+        }}
+      />
+      <Composer
+        pending={pending}
+        inputRef={inputRef}
+        draft={draft}
+        onDraft={setDraft}
+        busy={voice.state.phase !== "idle"}
+        onSend={(message) => {
+          voice.cancel(); // 지난 안내 문구를 지운다.
+          clearDraft();
+          void send(message);
+        }}
+        voiceButton={
+          voiceEnabled && (
+            <VoiceButton ref={micRef} voice={voice} pending={pending} />
+          )
+        }
+      />
     </div>
   );
 }

@@ -1,0 +1,35 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  word-break: keep-all;
+  color: var(--arc-bright);
+}
+/* 보여줄 것이 있을 때만 자리를 차지한다. */
+.row:has(button, [role="status"]:not(:empty)) {
+  min-height: 36px;
+  margin-top: 10px;
+}
+.elapsed {
+  flex-shrink: 0;
+  font-family: var(--font-hud);
+  font-variant-numeric: tabular-nums;
+  color: var(--arc);
+}
+.button {
+  flex-shrink: 0;
+  min-width: 64px;
+  min-height: 36px;
+  margin-left: auto;
+  padding: 4px 14px;
+  border: 1px solid var(--line-strong);
+  background: rgb(94 214 255 / 8%);
+  color: var(--arc-bright);
+  font: inherit;
+  cursor: pointer;
+}
+.button:hover {
+  background: rgb(94 214 255 / 18%);
+}

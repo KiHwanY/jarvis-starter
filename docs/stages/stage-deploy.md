@@ -83,7 +83,7 @@ export function checkAccess(req: { method: string; pathname: string; headers: He
 - **적용 위치**: `src/proxy.ts` 한 곳에서 화면, API, 정적 파일을 모두 거른다. API 를 새로 만들어도 빠뜨리지 않는다. 확인 버튼과 기억 삭제 API 의 `isTrustedOrigin` 은 두 번째 방어로 남기고 같은 설정을 쓴다. Next 16.5.2 의 proxy 는 항상 Node.js 에서 돈다(설치본 확인).
 - **localhost 직접 접속**: 운영에서는 Host 가 `localhost`·`127.0.0.1` 인 `GET /api/health` 만 허용한다(healthcheck 용, DB 상태만 답함). 맥에서도 전용망 주소로 쓴다.
 - **남는 한계**: 이 맥의 다른 프로그램과 컨테이너는 127.0.0.1:3100 으로 헤더를 꾸며 보낼 수 있다. 지금 개발 서버와 같은 수준의 위험이다. 다른 기기는 이 포트에 닿지 못한다.
-- `off` 인 음성 API 는 한도 예약 전에 503 `voice_disabled`("음성 기능이 꺼져 있어요.")를 돌려준다. 말하기 버튼이 아직 없어 화면은 달라지지 않는다. 3단계 Q2 의 "`off` 없음" 결정을 바꾸는 것이므로 T1 에서 `stage-3.md` 도 고친다.
+- `off` 인 음성 API 는 한도 예약 전에 503 `voice_disabled`("음성 기능이 꺼져 있어요.")를 돌려준다. `STT_PROVIDER=off` 이면 화면에 말하기 버튼도 나오지 않는다(3단계 T3). 3단계 Q2 의 "`off` 없음" 결정을 바꾸는 것이므로 T1 에서 `stage-3.md` 도 고친다.
 
 ### 이미지
 

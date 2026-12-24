@@ -6,6 +6,7 @@ import {
   listToolCalls,
 } from "@jarvis/db";
 import type { ActionView } from "@jarvis/shared/actions";
+import { env } from "@jarvis/shared/env";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { ChatView } from "../../../components/chat-view";
@@ -57,6 +58,7 @@ export default async function ConversationPage({
     <ChatView
       key={id}
       conversationId={id}
+      voiceEnabled={env.STT_PROVIDER !== "off"}
       initialMessages={messages.map((m) => {
         const tools = toolsByMessage.get(m.id);
         const actions = actionsByMessage.get(m.id);
