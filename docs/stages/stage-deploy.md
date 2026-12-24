@@ -1,6 +1,6 @@
 # Stage 배포: 내 기기에서만 접속하는 개인 서버
 
-상태: **설계 승인(2026-12-23, 전부 추천안). T1~T3 완료, T4 진행 중(2026-12-24 실제 키로 배포하고 전용망에 연결함).** 남은 것은 아이폰·PC 확인(AC14·15), Docker Desktop 재시작(AC9), 잠자기 설정(사용자)이다. 기능 단계와 별개라 번호를 붙이지 않는다. `[Dn]` 은 문서 끝 "외부 사실 확인"의 번호다.
+상태: **설계 승인(2026-12-23, 전부 추천안). T1~T3 완료, T4 진행 중(2026-12-24 실제 키로 배포하고 전용망에 연결함).** 전원 연결 시 잠자기도 껐다. 남은 것은 아이폰·PC 확인(AC14·15)이다. 기능 단계와 별개라 번호를 붙이지 않는다. `[Dn]` 은 문서 끝 "외부 사실 확인"의 번호다.
 
 ## 목표 (한 문장)
 
@@ -212,7 +212,7 @@ pc()   { docker ps -q -f label=com.docker.compose.project=jarvis-prod -f label=c
 - [x] **AC6 이미지에 비밀값 없음(T3)**: 소스 사본의 루트와 `apps/web` 에 `QA_MARK=qa-secret-marker` 를 담은 `.env.local` 을 넣고 이미지 2개를 빌드 → `docker run --rm --user 0 --entrypoint sh <이미지> -c 'grep -rl qa-secret-marker / --exclude-dir=proc --exclude-dir=sys'` 0줄, `.env.local` 파일 0개. `docker history --no-trunc` 와 `docker image inspect` 에 `prod.env` 의 키 값 0회(값은 출력하지 않고 건수만). `docker run --rm --entrypoint id jarvis-prod-app:<커밋> -u` → `0` 이 아님.
 - [x] **AC7 포트(T3)**: `docker port $(pc app)` → `3000/tcp -> 127.0.0.1:3100` 한 줄. `docker port $(pc db)` → 0줄. `curl --max-time 3 http://<맥의 와이파이 IP>:3100/api/health` → 연결 실패. `req http://127.0.0.1:3100/api/health` → 200, `req http://127.0.0.1:3100/chat` → 403.
 - [x] **AC8 분리(T3)**: 배포 전후 `docker ps --format '{{.Names}} {{.ID}}'` 에서 `jarvis-prod` 가 아닌 줄이 같음. 운영이 켜진 채 `bun run dev`, `bun run build` 를 실행해도 운영 health 200. 개발 채팅 뒤 운영 DB 의 `messages` 건수 그대로. 시험용 프로젝트 이름과 시험용 외부 볼륨으로 띄워 `down -v` → 볼륨이 남음(운영 프로젝트에는 실행하지 않음).
-- [ ] **AC9 자동 복구(T3)**: `docker exec $(pc app) node -e 'process.kill(1)'` 뒤 30초 안에 health 200. `docker stop $(pc db)` → 503, `docker start` 로 다시 켜면 앱 재시작 없이 30초 안에 200. **사용자 확인 뒤** Docker Desktop 재시작 → 손대지 않고 2분 안에 200(다른 프로젝트 컨테이너도 함께 재시작됨).
+- [x] **AC9 자동 복구(T3)**: `docker exec $(pc app) node -e 'process.kill(1)'` 뒤 30초 안에 health 200. `docker stop $(pc db)` → 503, `docker start` 로 다시 켜면 앱 재시작 없이 30초 안에 200. **사용자 확인 뒤** Docker Desktop 재시작 → 손대지 않고 2분 안에 200(다른 프로젝트 컨테이너도 함께 재시작됨).
 - [x] **AC10 배포·되돌리기(T3)**: `scripts/prod.sh deploy <커밋>` exit 0, `status` 의 커밋이 같음. 빌드가 실패하는 시험 커밋 → exit ≠ 0, 실행 중인 커밋과 백업 수 그대로. health 가 500 인 시험 커밋 → exit ≠ 0, 이전 커밋으로 health 200. `rollback` → 이전 커밋. `prod.env` 를 644 로 바꾸면 거부. 시험 커밋은 main 에 넣지 않는다.
 - [x] **AC11 백업·복원(T3)**: `prod.sh backup` → 파일 권한 600. 개발 DB 컨테이너의 새 DB `jarvis_restore_test` 에 복원 → `conversations`·`messages`·`memos`·`memories` 건수가 운영과 같음. 확인 뒤 그 DB 만 지움. `prod.sh restore` 에 다른 글을 입력 → 바뀐 것 없음. 백업 16번 뒤 매일 백업 14개. 배포 백업이 5개일 때 가장 오래된 것으로 복원해도 그 파일이 남음.
 - [x] **AC12 로그(T3)**: `qa-log-marker` 가 든 메시지를 올바른 헤더로 보낸 뒤 `docker logs` 의 app·db 출력에 0회, `prod.env` 의 키 값 0회(건수만). 두 컨테이너의 `HostConfig.LogConfig` 가 `10m`·`3`.

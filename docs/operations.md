@@ -37,6 +37,8 @@ sudo pmset -c sleep 0
 | 화면은 열리는데 답이 안 옴 | API 키나 인터넷 문제 → `scripts/prod.sh logs` |
 | "Docker 가 꺼져 있습니다" | Docker Desktop 을 켠다. 앱은 저절로 다시 뜬다. `stop` 으로 직접 끈 뒤였다면 `scripts/prod.sh start` |
 
+Docker 를 다시 시작하면 Jarvis 는 저절로 켜지지만, 개발용 DB(`jarvis-starter-db-1`)는 자동으로 켜지지 않는다. 개발할 때는 `bun run db:up` 을 실행한다.
+
 맥을 재부팅하면 **로그인한 뒤에** Docker 와 Tailscale 이 켜진다. 로그인 전에는 접속할 수 없다.
 
 ## 업데이트

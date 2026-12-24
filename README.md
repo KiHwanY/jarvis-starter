@@ -48,7 +48,7 @@
 | 5. 멀티 에이전트 | 라우터 + 전문 에이전트, MCP | 작성 전 | - | - | 예정 |
 | 6. 메모리 | 사용자 기억, 지난 대화 검색(pgvector) | [stage-6.md](docs/stages/stage-6.md) | 4/4 | 13/15 | 진행 중(Voyage 확인 남음) |
 | 7. 확장 | 웨이크 워드, PC 조작, 스마트홈 | 작성 전 | - | - | 예정 |
-| 배포 | 이 맥의 Docker + Tailscale 로 내 기기에서만 접속 | [stage-deploy.md](docs/stages/stage-deploy.md), [운영 방법](docs/operations.md) | 3/4 | 13/16 | 진행 중 |
+| 배포 | 이 맥의 Docker + Tailscale 로 내 기기에서만 접속 | [stage-deploy.md](docs/stages/stage-deploy.md), [운영 방법](docs/operations.md) | 3/4 | 14/16 | 진행 중 |
 
 ### 단계별 작업
 
