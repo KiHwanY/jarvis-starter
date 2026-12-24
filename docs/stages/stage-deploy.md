@@ -1,6 +1,6 @@
 # Stage 배포: 내 기기에서만 접속하는 개인 서버
 
-상태: **설계 승인(2026-12-23, 전부 추천안). T1~T3 완료(AC9 의 Docker Desktop 재시작만 사용자 확인 뒤).** 기능 단계와 별개라 번호를 붙이지 않는다. `[Dn]` 은 문서 끝 "외부 사실 확인"의 번호다.
+상태: **설계 승인(2026-12-23, 전부 추천안). T1~T3 완료, T4 진행 중(2026-12-24 실제 키로 배포하고 전용망에 연결함).** 남은 것은 아이폰·PC 확인(AC14·15), Docker Desktop 재시작(AC9), 잠자기 설정(사용자)이다. 기능 단계와 별개라 번호를 붙이지 않는다. `[Dn]` 은 문서 끝 "외부 사실 확인"의 번호다.
 
 ## 목표 (한 문장)
 
@@ -51,7 +51,7 @@ apps/web/src/app/manifest.ts, layout.tsx, components/viewport-height.tsx   # 홈
 apps/web/public/{icon.svg,icon-192.png,icon-512.png,apple-touch-icon.png}          # 신규
 apps/web/next.config.ts                           # 변경: 이미지 빌드 때만 standalone 출력
 Dockerfile, .dockerignore, compose.prod.yml       # 신규
-scripts/prod.sh                                   # 신규: init, deploy, rollback, backup, restore, status
+scripts/prod.sh                                   # 신규: init, deploy, rollback, backup, restore, schedule, status, logs, start, stop
 docs/operations.md                                # 신규: 접속·업데이트·복원·분실·끄기 절차
 ```
 
@@ -138,7 +138,7 @@ volumes:
 ### 백업과 복원
 
 - `db` 컨테이너에서 `pg_dump -Fc` 로 `backups/` 에 쓴다. 임시 이름으로 쓰고 `pg_restore -f /dev/null` 로 끝까지 읽히는지 확인한 뒤 이름을 바꾼다. 매일 백업 14개, 배포 전 백업과 복원 전 백업은 5개씩 둔다. 정리는 그 작업이 성공한 뒤에만 해서, 복원이 끝나기 전에 고른 백업을 지우거나 실패 전의 좋은 백업을 밀어내지 않는다. 배포·백업·복원은 잠금으로 겹치지 않게 한다.
-- 매일 백업은 맥의 예약 작업(LaunchAgent)이 한다. 그 시각에 맥이 자고 있으면 깨어날 때 실행된다. 등록은 사용자 확인을 받는다(Q2). **한계**: DB 와 백업이 같은 맥에 있어 맥이 고장 나거나 없어지면 함께 사라진다(Q3).
+- 매일 백업은 맥의 예약 작업(LaunchAgent, `prod.sh schedule on`)이 13시에 한다. 그 시각에 맥이 자고 있으면 깨어날 때 실행된다. 등록은 사용자 확인을 받는다(Q2). **한계**: DB 와 백업이 같은 맥에 있어 맥이 고장 나거나 없어지면 함께 사라진다(Q3).
 - **복원**(`restore <파일>`): `jarvis-prod` 를 직접 입력해야 시작한다. 지금 DB 를 백업하고, 새 DB 에 복원해 Jarvis 의 표가 있는지 확인한 다음 두 이름을 한 번에 바꾼다. 앱이 뜨지 않으면 원래 DB 로 되돌린다. 이전 DB 는 `jarvis_old_<시각>` 으로 남기고 자동으로 지우지 않는다.
 
 ### 맥을 깨워 두기
@@ -216,10 +216,10 @@ pc()   { docker ps -q -f label=com.docker.compose.project=jarvis-prod -f label=c
 - [x] **AC10 배포·되돌리기(T3)**: `scripts/prod.sh deploy <커밋>` exit 0, `status` 의 커밋이 같음. 빌드가 실패하는 시험 커밋 → exit ≠ 0, 실행 중인 커밋과 백업 수 그대로. health 가 500 인 시험 커밋 → exit ≠ 0, 이전 커밋으로 health 200. `rollback` → 이전 커밋. `prod.env` 를 644 로 바꾸면 거부. 시험 커밋은 main 에 넣지 않는다.
 - [x] **AC11 백업·복원(T3)**: `prod.sh backup` → 파일 권한 600. 개발 DB 컨테이너의 새 DB `jarvis_restore_test` 에 복원 → `conversations`·`messages`·`memos`·`memories` 건수가 운영과 같음. 확인 뒤 그 DB 만 지움. `prod.sh restore` 에 다른 글을 입력 → 바뀐 것 없음. 백업 16번 뒤 매일 백업 14개. 배포 백업이 5개일 때 가장 오래된 것으로 복원해도 그 파일이 남음.
 - [x] **AC12 로그(T3)**: `qa-log-marker` 가 든 메시지를 올바른 헤더로 보낸 뒤 `docker logs` 의 app·db 출력에 0회, `prod.env` 의 키 값 0회(건수만). 두 컨테이너의 `HostConfig.LogConfig` 가 `10m`·`3`.
-- [ ] **AC13 Funnel 꺼짐(T4)**: `tailscale serve status --json` 에 `127.0.0.1:3100` 이 있고 `AllowFunnel` 이 `true` 인 항목 0개. 맥 브라우저에서 전용망 주소의 `/chat` 이 열림.
+- [x] **AC13 Funnel 꺼짐(T4)**: `tailscale serve status --json` 에 `127.0.0.1:3100` 이 있고 `AllowFunnel` 이 `true` 인 항목 0개. 맥 브라우저에서 전용망 주소의 `/chat` 이 열림.
 - [ ] **AC14 접속(T4) [아이폰][PC]**: 맥은 전원에 꽂고 열어 둔 채 화면이 꺼진 지 15분 뒤, 아이폰은 Wi-Fi 를 끄고 Tailscale 을 켬 → 채팅 화면. "안녕" → 답이 나뉘어 나타나며 끝까지 옴. 메모 저장 → 삭제 카드의 "삭제" → "삭제했어요". PC 에서도 같은 대화가 보임. 아이폰의 Tailscale 을 끄면 열리지 않음. 맥을 덮으면 몇 분 뒤 끊기는지, 다시 열면 몇 초 만에 되는지, 그때 보이는 화면을 이 문서에 기록.
 - [ ] **AC15 아이폰 화면(T4) [아이폰]**: 홈 화면에 추가 → 아이콘과 이름 "Jarvis", 주소창 없이 `/chat` 이 열림. 입력창을 눌러도 확대되지 않고 입력창과 보내기 버튼이 키보드 위에 보임. 상단 막대와 입력창이 노치·홈 표시줄에 가리지 않음.
-- [ ] **AC16 문서(T4)**: `docs/operations.md` 에 접속, 안 열릴 때, 업데이트, 되돌리기, 복원, 분실, 끄기(serve·컨테이너·예약 작업) 절차가 있음. README 배포 행의 숫자가 이 문서의 체크박스 수와 같음. `git grep -n "\.ts\.net"` 결과가 예시 주소뿐임.
+- [x] **AC16 문서(T4)**: `docs/operations.md` 에 접속, 안 열릴 때, 업데이트, 되돌리기, 복원, 분실, 끄기(serve·컨테이너·예약 작업) 절차가 있음. README 배포 행의 숫자가 이 문서의 체크박스 수와 같음. `git grep -n "\.ts\.net"` 결과가 예시 주소뿐임.
 
 ## 리스크 / 안전 고려사항
 
@@ -243,7 +243,7 @@ pc()   { docker ps -q -f label=com.docker.compose.project=jarvis-prod -f label=c
 
 | # | 결과 | 미확인 |
 | --- | --- | --- |
-| D1 Serve | `tailscale serve --bg <포트>` 가 전용망 HTTPS 를 127.0.0.1 로 넘기고 재부팅 뒤에도 유지. `Tailscale-User-Login` 을 넣고 들어온 같은 헤더는 지움. 백엔드는 localhost 만 들어야 함. [문서](https://tailscale.com/docs/features/tailscale-serve), [CLI](https://tailscale.com/docs/reference/tailscale-cli/serve) | 백엔드가 받는 Host·`X-Forwarded-*`, 나뉘어 오는 답이 그대로 전달되는지, 상태 JSON 의 필드 이름 → T4 |
+| D1 Serve | `tailscale serve --bg <포트>` 가 전용망 HTTPS 를 127.0.0.1 로 넘기고 재부팅 뒤에도 유지. `Tailscale-User-Login` 을 넣고 들어온 같은 헤더는 지움. 백엔드는 localhost 만 들어야 함. [문서](https://tailscale.com/docs/features/tailscale-serve), [CLI](https://tailscale.com/docs/reference/tailscale-cli/serve) | 2026-12-24 실제 확인: Host 는 전용망 이름 그대로, 꾸며 보낸 로그인 헤더는 무시, 답은 나뉘어 전달됨. Funnel 을 켜지 않으면 JSON 에 `AllowFunnel` 이 없음. 처음 한 번은 인증서 발급으로 30초 넘게 걸림 |
 | D2 HTTPS | 관리 화면에서 MagicDNS 와 HTTPS 를 켜야 함. 주소가 공개 인증서 기록에 남음. [문서](https://tailscale.com/kb/1153/enabling-https) | - |
 | D3 요금 | Personal $0, 사용자 6명, 기기 무제한, 비상업용. [요금](https://tailscale.com/pricing) | - |
 | D4 기기 | 기기 키는 기본 180일 뒤 만료, 관리 화면에서 끌 수 있음. macOS 는 Standalone 판 권장. [키](https://tailscale.com/kb/1028/key-expiry), [macOS](https://tailscale.com/docs/concepts/macos-variants) | - |

@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -19,6 +20,16 @@ case "$*" in
   "inspect "*) echo "app:abc123" ;;
   *pg_dump*) [ ! -e "$HOME/fail-dump" ] && echo dump ;;
   *pg_restore*) cat >/dev/null ;;
+esac
+`;
+
+// 등록 여부를 파일 하나로 흉내 낸다. fail-bootstrap 이 있으면 등록에 실패한다.
+const FAKE_LAUNCHCTL = `#!/bin/bash
+echo "$*" >>"$HOME/launchctl.log"
+case "$1" in
+  bootstrap) [ ! -e "$HOME/fail-bootstrap" ] && touch "$HOME/registered" ;;
+  bootout) rm -f "$HOME/registered" ;;
+  print) [ -e "$HOME/registered" ] ;;
 esac
 `;
 
@@ -64,7 +75,11 @@ beforeEach(() => {
   const env =
     "DATABASE_URL LLM_PROVIDER ANTHROPIC_API_KEY WEB_SEARCH_PROVIDER TAVILY_API_KEY STT_PROVIDER TTS_PROVIDER APP_ORIGIN APP_ALLOWED_LOGIN"
       .split(" ")
-      .map((key) => `${key}=x\n`)
+      .map((key) =>
+        key === "APP_ORIGIN"
+          ? `${key}=https://jarvis.example.ts.net\n`
+          : `${key}=x\n`,
+      )
       .join("");
   writeFileSync(join(home, "J home/prod.env"), env, { mode: 0o600 });
   writeFileSync(join(home, "J home/db.env"), "", { mode: 0o600 });
@@ -119,3 +134,45 @@ it("waits its turn while another run is alive, and takes over a dead one", () =>
   expect(run(["stop"]).status).toBe(0);
   expect(existsSync(lock)).toBe(false);
 }, 20_000);
+
+it("registers and removes the daily backup job", () => {
+  command("launchctl", FAKE_LAUNCHCTL);
+  const plist = join(home, "Library/LaunchAgents/com.jarvis-test.backup.plist");
+  expect(run(["schedule", "on"]).status).toBe(0);
+  const json = spawnSync("plutil", ["-convert", "json", "-o", "-", plist], {
+    encoding: "utf8",
+  }).stdout;
+  expect(JSON.parse(json)).toMatchObject({
+    Label: "com.jarvis-test.backup",
+    ProgramArguments: [
+      "/bin/bash",
+      join(import.meta.dirname, "prod.sh"),
+      "backup",
+    ],
+    EnvironmentVariables: { JARVIS_HOME: join(home, "J home") },
+    StartCalendarInterval: { Hour: 13, Minute: 0 },
+  });
+  const registered = join(home, "registered");
+  expect(existsSync(registered)).toBe(true);
+  expect(readFileSync(join(home, "launchctl.log"), "utf8")).toContain(
+    `bootstrap gui/${process.getuid?.()} ${plist}`,
+  );
+  expect(run(["schedule", "off"]).status).toBe(0);
+  expect(existsSync(registered)).toBe(false);
+  expect(existsSync(plist)).toBe(false);
+
+  writeFileSync(join(home, "fail-bootstrap"), "");
+  expect(run(["schedule", "on"]).status).toBe(1);
+  expect(existsSync(plist)).toBe(false);
+});
+
+it("refuses a malformed address before touching the running app", () => {
+  const file = join(home, "J home/prod.env");
+  const env = readFileSync(file, "utf8").replace(".ts.net", ".ts.net/");
+  writeFileSync(file, env);
+  const result = run(["start"]);
+  expect(result.status).toBe(1);
+  expect(result.output).toContain("APP_ORIGIN");
+  const log = readFileSync(join(home, "docker.log"), "utf8");
+  expect(log).not.toContain("compose");
+});

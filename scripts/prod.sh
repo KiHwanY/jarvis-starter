@@ -67,6 +67,8 @@ need_env() {
       \"* | \'* | *[[:space:]]) die "prod.env 의 $key 값에서 따옴표와 끝 공백을 빼세요." ;;
     esac
   done
+  sed -n 's/^APP_ORIGIN=//p' "$JARVIS_HOME/prod.env" | tail -1 | grep -qE '^https://[a-z0-9.-]+$' ||
+    die "prod.env 의 APP_ORIGIN 은 https://이름.example.ts.net 형식이어야 합니다(끝에 / 없이, 소문자)."
 }
 need_current() {
   CURRENT="$(read_state current)"
@@ -144,7 +146,7 @@ cmd_init() {
     printf 'POSTGRES_USER=jarvis\nPOSTGRES_DB=jarvis\nPOSTGRES_PASSWORD=%s\n' "$password" >"$JARVIS_HOME/db.env"
     cat >"$JARVIS_HOME/prod.env" <<ENV
 # 운영용 설정. 이 파일은 저장소 밖에 있고 나만 읽을 수 있다. 값에 따옴표를 붙이지 않는다.
-# 바꾼 뒤에는 scripts/prod.sh deploy <지금 커밋> 을 다시 실행한다.
+# 바꾼 뒤에는 scripts/prod.sh deploy <status 의 "배포한 커밋"> 을 다시 실행한다.
 DATABASE_URL=postgres://jarvis:$password@db:5432/jarvis
 
 # 직접 채우는 값
@@ -362,6 +364,53 @@ cmd_logs() {
   compose "$CURRENT" logs --no-color --tail 100 app
 }
 
+# 매일 백업을 맥의 예약 작업(LaunchAgent)으로 등록하거나 해제한다. 맥이 자고 있던 시각이면 깨어날 때 실행된다.
+unschedule() { # <이름>. 도는 백업이 끝나고 실제로 사라질 때까지 잠시 기다린다.
+  local target try
+  target="gui/$(id -u)/$1"
+  launchctl bootout "$target" >/dev/null 2>&1 || true
+  for try in 1 2 3 4 5 6 7 8 9 10; do
+    launchctl print "$target" >/dev/null 2>&1 || return 0
+    sleep 1
+  done
+  return 1
+}
+cmd_schedule() {
+  local label="com.$JARVIS_PROJECT.backup" plist
+  plist="$HOME/Library/LaunchAgents/$label.plist"
+  case "${1:-}" in
+    on)
+      need_env
+      mkdir -p "$HOME/Library/LaunchAgents"
+      unschedule "$label" || die "기존 예약을 해제하지 못했습니다. 잠시 뒤 다시 실행하세요."
+      rm -f "$plist"
+      plutil -create xml1 "$plist"
+      plutil -insert Label -string "$label" "$plist"
+      plutil -insert ProgramArguments -array "$plist"
+      plutil -insert ProgramArguments.0 -string /bin/bash "$plist"
+      plutil -insert ProgramArguments.1 -string "$REPO/scripts/prod.sh" "$plist"
+      plutil -insert ProgramArguments.2 -string backup "$plist"
+      plutil -insert EnvironmentVariables -dictionary "$plist"
+      plutil -insert EnvironmentVariables.JARVIS_PROJECT -string "$JARVIS_PROJECT" "$plist"
+      plutil -insert EnvironmentVariables.JARVIS_PORT -string "$JARVIS_PORT" "$plist"
+      plutil -insert EnvironmentVariables.JARVIS_HOME -string "$JARVIS_HOME" "$plist"
+      plutil -insert StartCalendarInterval -dictionary "$plist"
+      plutil -insert StartCalendarInterval.Hour -integer 13 "$plist"
+      plutil -insert StartCalendarInterval.Minute -integer 0 "$plist"
+      plutil -insert StandardOutPath -string "$JARVIS_HOME/backup.log" "$plist"
+      plutil -insert StandardErrorPath -string "$JARVIS_HOME/backup.log" "$plist"
+      launchctl bootstrap "gui/$(id -u)" "$plist" || { rm -f "$plist"; die "예약하지 못했습니다. 지금은 매일 백업이 등록돼 있지 않습니다."; }
+      say "매일 13:00 에 백업합니다. 기록: $JARVIS_HOME/backup.log"
+      ;;
+    off)
+      unschedule "$label" || die "예약을 해제하지 못했습니다. 잠시 뒤 다시 실행하세요."
+      rm -f "$plist"
+      say "매일 백업을 해제했습니다. 만든 백업은 그대로 있습니다."
+      ;;
+    *) die "on 또는 off 를 적어 주세요. 예: scripts/prod.sh schedule on" ;;
+  esac
+}
+
 usage() {
   cat <<'USAGE'
 사용법: scripts/prod.sh <명령>
@@ -370,6 +419,7 @@ usage() {
   rollback          직전 판으로 되돌리기(DB 구조는 되돌리지 않음)
   backup            DB 백업(최근 14개 보관)
   restore <파일>    백업으로 DB 바꾸기(지금 DB 는 남겨 둠)
+  schedule on|off   매일 13:00 백업 예약 / 해제
   status / logs     상태 / 앱 로그 100줄
   start / stop      켜기 / 끄기(데이터는 그대로)
 USAGE
@@ -378,6 +428,6 @@ USAGE
 command="${1:-}"
 [ $# = 0 ] || shift
 case "$command" in
-  init | deploy | rollback | backup | restore | status | logs | start | stop) "cmd_$command" "$@" ;;
+  init | deploy | rollback | backup | restore | schedule | status | logs | start | stop) "cmd_$command" "$@" ;;
   *) usage; exit 1 ;;
 esac
