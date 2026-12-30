@@ -1,6 +1,6 @@
 # Stage 5: 멀티 에이전트 (의도 분류 평가 → 필요할 때만 분리, MCP)
 
-상태: **진행 중. 설계는 Q1~Q7 추천안 그대로 승인(2026-12-30).** 승인된 안은 "먼저 재고, 숫자 기준을 넘을 때만 나눈다"이다. 그래서 라우터와 MCP 는 이번에 만들지 않을 수 있다. MCP 로 붙일 서비스는 아직 없다. `[An]` 은 문서 끝 "외부 사실 확인"의 번호다.
+상태: **완료(2026-12-30). 에이전트는 나누지 않는다.** 설계는 Q1~Q7 추천안 그대로 승인받았다. 승인된 안은 "먼저 재고, 숫자 기준에 못 미칠 때만 나눈다"이고, 재 보니 툴 선택 정확도가 97.5% 라 라우터와 MCP 는 만들지 않았다(아래 "측정 결과"). MCP 로 붙일 서비스는 아직 없다. `[An]` 은 문서 끝 "외부 사실 확인"의 번호다.
 
 ## 목표 (한 문장)
 
@@ -211,6 +211,7 @@ export function gradeCase(c: EvalCase, calls: readonly ToolCallLog[]): Grade;
 export function buildSystemPrompt(o: …): { stable: string; turn: string };
 StreamChatOptions.system: string | { stable: string; turn: string };
 LlmUsage: + cacheReadTokens?: number; cacheWriteTokens?: number;      // inputTokens 에 이미 포함된 값. 로그용
+// 위 T3 코드는 시험 뒤 채택하지 않고 되돌렸다("측정 결과" 참고).
 
 // T4: packages/agents
 export type DomainSelection = "all" | ReadonlySet<Exclude<ToolDomain, "common">>;
@@ -257,7 +258,7 @@ export function pickTools(all: ToolRegistry, selection: DomainSelection): ToolRe
 
 - [x] **T1 평가 도구와 문항** (의존 없음, 키·비용 없음) — `domains.ts`, `tool-registry.ts` 분리(동작 변경 없음), 문항 80개, 채점, 메모리 저장소, 실행기, `--question`. 끝나면 사용자가 문항과 정답을 훑어본다.
 - [x] **T2 기준선 측정과 판단** (T1 다음, [LLM 키]) — 정확도와 지연을 재고 "측정 결과"에 기록. 미달이면 한 차례 고치고 다시 측정. T4 를 할지 사용자에게 보고하고 확인받는다. `architecture.md` 의 분리 기준과 README 를 결과에 맞게 고친다.
-- [ ] **T3 프롬프트 캐시 시험** (T2 다음, [LLM 키]) — 프롬프트 나누기, 캐시 표시, 토큰 합산, 전후 비교. 채택 조건에 못 미치면 코드를 되돌리고 수치만 남긴다. 그것도 완료로 본다.
+- [x] **T3 프롬프트 캐시 시험** (T2 다음, [LLM 키]) — 프롬프트 나누기, 캐시 표시, 토큰 합산, 전후 비교. 채택 조건에 못 미치면 코드를 되돌리고 수치만 남긴다. 그것도 완료로 본다.
 - **T4 에이전트 분리** (조건부라 체크박스를 두지 않음) — "분리 기준"을 넘고 사용자가 확인했을 때만. `packages/agents`, 분야별 프롬프트, `runChat` 연결. 환경변수로 끌 수 있게 하고 기본값은 끔으로 넣어 비교한 뒤 켠다.
 
 ## 완료 기준 (qa가 그대로 실행)
@@ -280,13 +281,13 @@ export function pickTools(all: ToolRegistry, selection: DomainSelection): ToolRe
 
 **T3** (채택하지 않으면 AC9 는 되돌리기 전 커밋에서 확인한 결과를 적는다)
 
-- [ ] **AC9 캐시 요청과 집계(단위)**: 시각·`inputMode`·확인 작업이 달라도 `stable` 이 글자까지 같음. `stable` 에 시각이 없음. `stable`·`turn` 을 이으면 이전 시스템 프롬프트와 같음. Anthropic 요청의 캐시 표시는 `stable` 블록 1곳. 응답 usage 가 입력 100, 캐시 쓰기 4,000, 캐시 읽기 3,000 이면 `inputTokens` 7,100 이고 `addTokens` 에 출력까지 더한 값이 전달됨. 캐시 값이 null 이거나 없으면 0 으로 셈.
-- [ ] **AC10 캐시 효과 [LLM 키]**: 전 → 후 → 전 → 후 순서로 AC8 의 두 명령 실행. 후의 로그에서 두 번째 호출부터 캐시 읽기 토큰이 0보다 큼. 평균 중앙값과 채택 여부(한쪽 100ms 이상 감소, 다른 쪽 증가 50ms 이하)를 기록. 채택하면 `bun run eval:intent --live --runs 3` 이 다시 exit 0.
+- [x] **AC9 캐시 요청과 집계(단위)**: 시각·`inputMode`·확인 작업이 달라도 `stable` 이 글자까지 같음. `stable` 에 시각이 없음. `stable`·`turn` 을 이으면 이전 시스템 프롬프트와 같음. Anthropic 요청의 캐시 표시는 `stable` 블록 1곳. 응답 usage 가 입력 100, 캐시 쓰기 4,000, 캐시 읽기 3,000 이면 `inputTokens` 7,100 이고 `addTokens` 에 출력까지 더한 값이 전달됨. 캐시 값이 null 이거나 없으면 0 으로 셈.
+- [x] **AC10 캐시 효과 [LLM 키]**: 전 → 후 → 전 → 후 순서로 AC8 의 두 명령 실행. 후의 로그에서 두 번째 호출부터 캐시 읽기 토큰이 0보다 큼. 평균 중앙값과 채택 여부(한쪽 100ms 이상 감소, 다른 쪽 증가 50ms 이하)를 기록. 채택하면 `bun run eval:intent --live --runs 3` 이 다시 exit 0.
 
 **공통**
 
-- [ ] **AC11 비노출**: `git grep -nE "sk-ant-[A-Za-z0-9]" -- apps/web/eval docs/stages/stage-5.md` → 0줄(기존 단위 테스트에는 가짜 키가 있어 범위를 좁힘). `git status --porcelain` 에 `eval/results` 없음. 실행기의 오류 출력에는 문항 id 와 오류 코드만 있음(단위 테스트: 키가 섞인 가짜 오류를 던져도 출력에 키 0회).
-- [ ] **AC12 회귀**: 1단계 AC2~AC4, 2단계 AC1~AC3, 2b단계 AC3~AC6, 6단계 AC1·AC2·AC7 재실행 통과. `bun run lint`, `bun run typecheck` exit 0. `bun run test` exit 0, 테스트 710개 이상(현재 694개). README 의 5단계 숫자가 이 문서의 체크박스 수와 같음.
+- [x] **AC11 비노출**: `git grep -nE "sk-ant-[A-Za-z0-9]" -- apps/web/eval docs/stages/stage-5.md` → 0줄(기존 단위 테스트에는 가짜 키가 있어 범위를 좁힘). `git status --porcelain` 에 `eval/results` 없음. 실행기의 오류 출력에는 문항 id 와 오류 코드만 있음(단위 테스트: 키가 섞인 가짜 오류를 던져도 출력에 키 0회).
+- [x] **AC12 회귀**: 1단계 AC2~AC4, 2단계 AC1~AC3, 2b단계 AC3~AC6, 6단계 AC1·AC2·AC7 재실행 통과. `bun run lint`, `bun run typecheck` exit 0. `bun run test` exit 0, 테스트 710개 이상(현재 694개). README 의 5단계 숫자가 이 문서의 체크박스 수와 같음.
 
 **T4 를 할 때만 추가하는 기준** (그때 체크박스로 옮긴다)
 
@@ -339,6 +340,20 @@ export function pickTools(all: ToolRegistry, selection: DomainSelection): ToolRe
 - 전체 점수 차이(2턴)는 오차 범위라 나아졌다고 보지 않는다. 확인한 것은 remember-3 이 고쳐졌고 다른 묶음이 나빠지지 않았다는 것이다.
 - 남은 4턴은 모두 오늘 날짜·요일을 툴 없이 시스템 프롬프트의 시각으로 답한 것이고 답은 맞았다(time-2 3턴, holdout 의 time-4 1턴). time-4 는 원인을 보려고 내용을 열어 봤으므로 앞으로 이 표현에 맞춰 프롬프트를 고치지 않는다.
 - 문항 밖 표현으로 한 임시 시험: 계속 지킬 요청 5종은 수정 전 6/15, 최종 문구 25/25 저장. 저장하면 안 되는 말 8종(붙여 넣은 글 3종 포함)은 최종 문구에서 40/40 저장 안 함. 저장된 선호 5종은 새 대화 10/10 에서 지켜졌다. 이 표현들은 평가 문항에는 없다.
+
+### 프롬프트 캐시 시험 (T3, 2026-12-30)
+
+같은 개발 서버에서 끔 → 켬 → 끔 → 켬 순서로 질문마다 10회씩 쟀다. 값은 첫 글자까지의 중앙값이다.
+
+| 질문 | 끔 1·2회차 | 켬 1·2회차 | 평균 차이 |
+| --- | --- | --- | --- |
+| "한 문장으로 인사해줘" | 686, 679ms | 709, 691ms | +18ms |
+| "지금 몇 시야?" | 1,391, 1,443ms | 1,479, 1,486ms | +65ms |
+
+- 캐시는 실제로 쓰였다. 켠 구간의 로그에서 호출마다 약 6,000토큰을 캐시에서 읽었고, 따로 한 호출 3회에서도 첫 호출은 쓰기, 다음부터 읽기였다.
+- **판단: 채택하지 않는다.** 100ms 이상 줄어야 하는데 줄지 않았고, 한쪽은 50ms 넘게 늘었다. 늘어난 만큼이 캐시 때문인지 측정 오차인지는 가리지 않았다. 이 크기에서는 입력을 읽는 시간이 첫 글자 지연의 큰 부분이 아닌 것으로 보인다(추정).
+- 코드는 되돌렸다. AC9 의 단위 테스트는 되돌리기 전에 통과했고(전체 725개) 코드와 함께 빠졌다.
+- 아끼는 돈도 작아(위 계산) 비용 때문에 남길 이유는 없다. 툴이나 프롬프트가 지금의 몇 배로 커지면 다시 잰다.
 
 ## 리스크 / 안전 고려사항
 
