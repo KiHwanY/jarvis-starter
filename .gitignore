@@ -17,6 +17,9 @@ next-env.d.ts
 test-results/
 playwright-report/
 
+# 의도 분류 평가의 문항별 원본 결과
+apps/web/eval/results/
+
 # logs
 *.log
 

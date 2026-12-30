@@ -9,6 +9,7 @@ export { type ConfirmTool, defineConfirmTool } from "./define-confirm-tool";
 export { createRegistry, defineTool } from "./define-tool";
 export { createDeleteEventTool, type DeleteEventDeps } from "./delete-event";
 export { createDeleteMemoTool, type DeleteMemoDeps } from "./delete-memo";
+export { TOOL_DOMAINS, type ToolDomain } from "./domains";
 export { type CurrentTime, getCurrentTimeTool } from "./get-current-time";
 export {
   createListEventsTool,

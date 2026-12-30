@@ -28,52 +28,37 @@ import {
 import { getEmbeddingClient } from "@jarvis/llm/embedding-provider";
 import { getProvider } from "@jarvis/llm/provider";
 import { env } from "@jarvis/shared/env";
-import {
-  createCreateEventTool,
-  createDeleteEventTool,
-  createDeleteMemoTool,
-  createListEventsTool,
-  createListMemosTool,
-  createRegistry,
-  createRememberFactTool,
-  createSaveMemoTool,
-  createSearchConversationsTool,
-  createWebSearchTool,
-  getCurrentTimeTool,
-  MAX_MEMORIES,
-  type ToolRegistry,
-} from "@jarvis/tools";
+import { MAX_MEMORIES, type ToolRegistry } from "@jarvis/tools";
 import { getSearchClient } from "@jarvis/tools/search-provider";
 import type { ChatDeps } from "./chat";
 import { createConversationSearch } from "./conversation-search";
+import { createChatRegistry } from "./tool-registry";
 
 let registry: ToolRegistry | undefined;
 
 /** 툴 레지스트리는 1회 만든다. 검색 클라이언트(키)는 web_search 실행 시점에 얻는다. */
 function getTools(): ToolRegistry {
-  registry ??= createRegistry([
-    getCurrentTimeTool,
-    createSaveMemoTool({ insertMemo }),
-    createListMemosTool({ listMemos }),
-    createDeleteMemoTool({ findMemo }),
-    createCreateEventTool({ insertEvent, countOverlaps }),
-    createListEventsTool({ listEvents }),
-    createDeleteEventTool({ findEvent }),
-    createRememberFactTool({ insertMemory }),
-    createSearchConversationsTool({
-      search: createConversationSearch({
-        getClient: getEmbeddingClient,
-        dailyCharLimit: env.EMBEDDING_DAILY_CHAR_LIMIT,
-        searchByKeywords: searchTurnsByKeywords,
-        searchByEmbedding: searchTurnsByEmbedding,
-        listUnindexed: listUnindexedTurns,
-        saveEmbeddings: saveTurnEmbeddings,
-        reserveChars: reserveEmbeddingChars,
-        log: (line) => console.info(line),
-      }),
+  registry ??= createChatRegistry({
+    insertMemo,
+    listMemos,
+    findMemo,
+    insertEvent,
+    countOverlaps,
+    listEvents,
+    findEvent,
+    insertMemory,
+    search: createConversationSearch({
+      getClient: getEmbeddingClient,
+      dailyCharLimit: env.EMBEDDING_DAILY_CHAR_LIMIT,
+      searchByKeywords: searchTurnsByKeywords,
+      searchByEmbedding: searchTurnsByEmbedding,
+      listUnindexed: listUnindexedTurns,
+      saveEmbeddings: saveTurnEmbeddings,
+      reserveChars: reserveEmbeddingChars,
+      log: (line) => console.info(line),
     }),
-    createWebSearchTool({ getClient: getSearchClient }),
-  ]);
+    getClient: getSearchClient,
+  });
   return registry;
 }
 

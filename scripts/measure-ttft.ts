@@ -1,6 +1,6 @@
 /**
  * AC1: POST /api/chat 에서 "요청 전송 ~ 첫 delta 줄 수신" 시간(ms)을 측정한다.
- * 사용: bun scripts/measure-ttft.ts [--runs 5] [--url http://localhost:3000] [--threshold 1000]
+ * 사용: bun scripts/measure-ttft.ts [--runs 5] [--url http://localhost:3000] [--threshold 1000] [--question "지금 몇 시야?"]
  * 워밍업 1회는 버리고, 각 회차는 새 대화. 중앙값이 threshold 이하이면 exit 0, 초과면 exit 1.
  * 주의: LLM_PROVIDER=anthropic 이면 실제 API 호출(과금)이 runs+1 회 발생한다.
  */
@@ -22,14 +22,14 @@ if (!Number.isFinite(threshold) || threshold <= 0) {
   console.error("--threshold must be a positive number");
   process.exit(2);
 }
-const QUESTION = "한 문장으로 인사해줘";
+const question = arg("question", "한 문장으로 인사해줘");
 
 async function measureOnce(): Promise<number> {
   const started = performance.now();
   const res = await fetch(`${baseUrl}/api/chat`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ message: QUESTION }),
+    body: JSON.stringify({ message: question }),
   });
   if (!res.ok || res.body === null) {
     throw new Error(`HTTP ${res.status}`);

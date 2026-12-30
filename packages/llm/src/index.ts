@@ -11,6 +11,7 @@ export {
 } from "./embeddings/types";
 export {
   buildSystemPrompt,
+  type RecentAction,
   SYSTEM_PROMPT,
   VOICE_PROMPT_SUFFIX,
 } from "./prompts/system";
